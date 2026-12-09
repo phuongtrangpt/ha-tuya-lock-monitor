@@ -31,7 +31,7 @@
     "step": {
       "init": {
         "title": "Devices and reports",
-        "description": "Keep the outer device key to preserve entity IDs. Each row contains device_id, name and people (for example {\"fingerprint:7\": \"Lan\"}). Leave the test ID empty to disable it. Battery modes: raw = raw value, percent = value as percent, scale_1 = value divided by 10.",
+        "description": "Keep the outer device key to preserve entity IDs. Each row contains device_id, name and people. Leave the test ID empty to disable it. Battery modes: raw = raw value, percent = value as percent, scale_1 = value divided by 10.",
         "data": {
           "devices": "Device mapping (JSON)",
           "test_device_id": "Test switch Device ID",

@@ -31,7 +31,7 @@
     "step": {
       "init": {
         "title": "Thiết bị và bản tin",
-        "description": "Giữ nguyên khóa ngoài cùng trong JSON để giữ ID entity. Mỗi mục chứa device_id, name và people (ví dụ {\"fingerprint:7\": \"Lan\"}). Xóa ID công tắc để tắt chế độ thử. Pin: raw = giá trị gốc, percent = dùng trực tiếp %, scale_1 = chia 10.",
+        "description": "Giữ nguyên khóa ngoài cùng trong JSON để giữ ID entity. Mỗi mục chứa device_id, name và people. Xóa ID công tắc để tắt chế độ thử. Pin: raw = giá trị gốc, percent = dùng trực tiếp %, scale_1 = chia 10.",
         "data": {
           "devices": "Danh sách thiết bị (JSON)",
           "test_device_id": "Device ID công tắc thử",

@@ -1,4 +1,4 @@
-# VietPhuong Tuya Lock Monitor 0.1.0-alpha.3
+# VietPhuong Tuya Lock Monitor 0.1.0-alpha.4
 
 Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Message Service. Bản alpha ưu tiên xác minh Push bằng công tắc. Tích hợp chỉ nhận dữ liệu qua WebSocket và gửi ACK cho broker. Không cần Local Key, REST polling hay port inbound trên MikroTik.
 

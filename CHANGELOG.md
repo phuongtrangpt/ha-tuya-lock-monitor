@@ -1,5 +1,9 @@
 # Thay đổi
 
+## 0.1.0-alpha.4
+
+- Sửa lỗi hiển thị hướng dẫn nhập JSON trong màn hình tùy chọn.
+
 ## 0.1.0-alpha.3
 
 - Xác thực payload bằng tag AES-GCM như SDK Pulsar Python của Tuya. Sửa lỗi bản tin Cloud bị loại ở lớp chữ ký MD5 trước bước giải mã.
