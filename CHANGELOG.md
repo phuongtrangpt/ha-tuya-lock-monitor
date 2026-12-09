@@ -1,5 +1,9 @@
 # Thay đổi
 
+## 0.1.0-alpha.2
+
+- Thêm vùng Singapore (`mqe-sg.iotbing.com`) cho Tuya Cloud Message Service.
+
 ## 0.1.0-alpha.1
 
 - Nhận Push AES-GCM qua WebSocket Tuya với kênh Test và Production.

@@ -93,6 +93,14 @@ class ProtocolTests(TestCase):
             websocket_parameters("fixture-project", SECRET, "western_america", "production")[0],
         )
 
+    def test_singapore_websocket_parameters(self):
+        url, _ = websocket_parameters("fixture-project", SECRET, "singapore", "test")
+        self.assertEqual(
+            url,
+            "wss://mqe-sg.iotbing.com:8285/ws/v2/consumer/persistent/"
+            "fixture-project/out/event-test/fixture-project-sub",
+        )
+
 
 class ReportTests(TestCase):
     def setUp(self):

@@ -7,5 +7,6 @@ REGIONS = {
     "central_europe": "mqe.tuyaeu.com",
     "china": "mqe.tuyacn.com",
     "india": "mqe.tuyain.com",
+    "singapore": "mqe-sg.iotbing.com",
 }
 TOPICS = {"test": "event-test", "production": "event"}

@@ -1,4 +1,4 @@
-# VietPhuong Tuya Lock Monitor 0.1.0-alpha.1
+# VietPhuong Tuya Lock Monitor 0.1.0-alpha.2
 
 Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Message Service. Bản alpha ưu tiên xác minh Push bằng công tắc. Tích hợp chỉ nhận dữ liệu qua WebSocket và gửi ACK cho broker. Không cần Local Key, REST polling hay port inbound trên MikroTik.
 
@@ -6,7 +6,7 @@ Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Messa
 
 1. Giải nén ZIP. Chép thư mục `custom_components/vietphuong_tuya_lock_monitor` vào thư mục cấu hình Home Assistant. Đường dẫn cuối phải là `/config/custom_components/vietphuong_tuya_lock_monitor/manifest.json`.
 2. Khởi động lại Home Assistant. Vào **Cài đặt → Thiết bị & dịch vụ → Thêm tích hợp → VietPhuong Tuya Lock Monitor**.
-3. Chọn `western_america` và `test`. Nhập Access ID và Access Secret của dự án ngay trong Home Assistant. Điền Device ID công tắc thử. Có thể để trống Device ID khóa trong lần thử đầu.
+3. Chọn vùng trùng Data Center của Cloud Project (Singapore dùng `mqe-sg.iotbing.com`) và kênh `event-test`. Nhập Access ID và Access Secret của dự án ngay trong Home Assistant. Điền Device ID công tắc thử. Có thể để trống Device ID khóa trong lần thử đầu.
 4. Mở thiết bị của tích hợp và kiểm tra **Pulsar connected**. Khi thêm tích hợp, HA thử bắt tay broker với subscription mặc định trước khi lưu cấu hình. Chỉ số **Verified frames** xác nhận bước giải mã và xác thực từng bản tin sau đó.
 
 Bản này kiểm thử trên HA Core 2025.12.0. Để cài qua HACS, thêm [repo GitHub](https://github.com/phuongtrangpt/ha-tuya-lock-monitor) trong **HACS → Custom repositories → Integration**. Bật hiển thị bản beta để chọn pre-release alpha, cài và khởi động lại Home Assistant. Với bản đã cài thủ công, giữ nguyên cấu hình tích hợp khi chuyển sang quản lý qua HACS. Các bản đã phát hành và ZIP nằm trong [GitHub Releases](https://github.com/phuongtrangpt/ha-tuya-lock-monitor/releases).
@@ -19,7 +19,7 @@ Bản này kiểm thử trên HA Core 2025.12.0. Để cài qua HACS, thêm [rep
 4. Xem **Switch cloud publish delay** (DP đến thời điểm Tuya publish) và **Switch publish to HA delay** (Tuya publish đến lúc HA nhận). Giá trị có thể trống nếu timestamp bất thường. Đồng bộ NTP trước khi đo. Kiểm tra `-sub` có một consumer và backlog giảm. Xem quota của Message Service trước khi để chạy dài.
 5. Thử gián đoạn WAN ngắn hoặc dùng **Tải lại** trên trang tích hợp. WAN gián đoạn phải làm consumer tự kết nối lại sau backoff. Với thao tác tải lại, bộ đếm theo phiên khởi tạo lại. Tiếp tục bấm công tắc và xác minh số đếm. Để đo tải thật, ghi CPU/RAM của HA Core trước khi bật tích hợp, sau 5 phút idle và trong lúc bấm liên tiếp với các dịch vụ HA khác giữ cùng trạng thái.
 
-Nếu **Pulsar connected** tắt, kiểm tra DNS và outbound TLS tới `mqe.tuyaus.com:8285`, region, kênh và quyền Message Service. Nếu kết nối bật nhưng **Rejected frames** tăng, tải **Chẩn đoán** và gửi thống kê cùng mã lỗi. Nếu **Verified frames** tăng mà **Switch test reports** đứng yên, kiểm tra Device ID, danh sách test devices và code `switch`, `switch_led`, `switch_1` đến `switch_3`. Diagnostic có số đếm, loại lỗi và thời gian xử lý trước ACK tính bằng ms. Secret nằm trong config entry, vì vậy giữ kín backup và thư mục `.storage`.
+Nếu **Pulsar connected** tắt, kiểm tra DNS và outbound TLS tới cổng `8285` của vùng đã chọn, region, kênh và quyền Message Service. Nếu kết nối bật nhưng **Rejected frames** tăng, tải **Chẩn đoán** và gửi thống kê cùng mã lỗi. Nếu **Verified frames** tăng mà **Switch test reports** đứng yên, kiểm tra Device ID, danh sách test devices và code `switch`, `switch_led`, `switch_1` đến `switch_3`. Diagnostic có số đếm, loại lỗi và thời gian xử lý trước ACK tính bằng ms. Secret nằm trong config entry, vì vậy giữ kín backup và thư mục `.storage`.
 
 ## Thêm khóa sau khi công tắc đạt
 
