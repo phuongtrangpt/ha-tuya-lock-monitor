@@ -1,0 +1,9 @@
+# Thay đổi
+
+## 0.1.0-alpha.1
+
+- Nhận Push AES-GCM qua WebSocket Tuya với kênh Test và Production.
+- Chẩn đoán riêng cho công tắc ở kênh Test, allowlist nhiều khóa và cấu hình đổi Device ID.
+- Event mở khóa, chuông và cảnh báo. Sensor pin, lần mở gần nhất, kết nối và độ trễ.
+- Giới hạn frame và cache chống trùng, nhớ dữ liệu cảm biến, lọc sự kiện tồn đọng.
+- Bản cài ZIP thử nghiệm cho Home Assistant. Đối chiếu thiết bị thật theo README.

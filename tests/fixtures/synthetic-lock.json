@@ -1,0 +1,14 @@
+{
+  "dataId": "synthetic-lock-event-1",
+  "devId": "fixture-lock",
+  "status": [
+    {"1": "7", "code": "unlock_fingerprint", "t": 1796829604090, "value": 7},
+    {"12": "86", "code": "residual_electricity", "t": 1796829604090, "value": 86},
+    {"17": "false", "code": "open_inside", "t": 1796829604090, "value": false},
+    {"19": "true", "code": "doorbell", "t": 1796829604090, "value": true},
+    {"8": "pry", "code": "alarm_lock", "t": 1796829604090, "value": "pry"},
+    {"57": "sensitive-sample", "code": "lock_record", "t": 1796829604090},
+    {"70": "sensitive-sample", "code": "lock_local_record", "t": 1796829604090},
+    {"9": "20", "code": "unlock_request", "t": 1796829604090}
+  ]
+}

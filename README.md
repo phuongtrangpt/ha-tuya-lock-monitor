@@ -1,1 +1,121 @@
-# ha-tuya-lock-monitor
+# VietPhuong Tuya Lock Monitor 0.1.0-alpha.1
+
+Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Message Service. Bản alpha ưu tiên xác minh Push bằng công tắc. Tích hợp chỉ nhận dữ liệu qua WebSocket và gửi ACK cho broker. Không cần Local Key, REST polling hay port inbound trên MikroTik.
+
+## Cài trên HAOS
+
+1. Giải nén ZIP. Chép thư mục `custom_components/vietphuong_tuya_lock_monitor` vào thư mục cấu hình Home Assistant. Đường dẫn cuối phải là `/config/custom_components/vietphuong_tuya_lock_monitor/manifest.json`.
+2. Khởi động lại Home Assistant. Vào **Cài đặt → Thiết bị & dịch vụ → Thêm tích hợp → VietPhuong Tuya Lock Monitor**.
+3. Chọn `western_america` và `test`. Nhập Access ID và Access Secret của dự án ngay trong Home Assistant. Điền Device ID công tắc thử. Có thể để trống Device ID khóa trong lần thử đầu.
+4. Mở thiết bị của tích hợp và kiểm tra **Pulsar connected**. Khi thêm tích hợp, HA thử bắt tay broker với subscription mặc định trước khi lưu cấu hình. Chỉ số **Verified frames** xác nhận bước giải mã và xác thực từng bản tin sau đó.
+
+Bản này kiểm thử trên HA Core 2025.12.0. Để cài qua HACS, thêm [repo GitHub](https://github.com/phuongtrangpt/ha-tuya-lock-monitor) trong **HACS → Custom repositories → Integration**. Bật hiển thị bản beta để chọn pre-release alpha, cài và khởi động lại Home Assistant. Với bản đã cài thủ công, giữ nguyên cấu hình tích hợp khi chuyển sang quản lý qua HACS. Các bản đã phát hành và ZIP nằm trong [GitHub Releases](https://github.com/phuongtrangpt/ha-tuya-lock-monitor/releases).
+
+## Test công tắc trước
+
+1. Trong dự án Tuya của anh, mở Message Service và kiểm tra AES-GCM. Giữ công tắc trong test devices và bật `statusReport` ở Test. Đóng phiên Web Message Test trước khi đo và giữ subscription mặc định hậu tố `-sub`.
+2. Trong HA nhập Device ID của công tắc thử. Chờ **Pulsar connected** bật. Đóng phiên Web Message Test chỉ đóng consumer trên web. Giữ nguyên thiết lập test device và Test Channel.
+3. Bật/tắt từng gang 5–10 lần, cách nhau khoảng hai giây. Kiểm tra **Verified frames**, **Switch test reports** và **Last switch test report** tăng hoặc đổi giờ. Công tắc có thể báo nhiều DP trong một frame. So sánh theo số DP công tắc thực nhận.
+4. Xem **Switch cloud publish delay** (DP đến thời điểm Tuya publish) và **Switch publish to HA delay** (Tuya publish đến lúc HA nhận). Giá trị có thể trống nếu timestamp bất thường. Đồng bộ NTP trước khi đo. Kiểm tra `-sub` có một consumer và backlog giảm. Xem quota của Message Service trước khi để chạy dài.
+5. Thử gián đoạn WAN ngắn hoặc dùng **Tải lại** trên trang tích hợp. WAN gián đoạn phải làm consumer tự kết nối lại sau backoff. Với thao tác tải lại, bộ đếm theo phiên khởi tạo lại. Tiếp tục bấm công tắc và xác minh số đếm. Để đo tải thật, ghi CPU/RAM của HA Core trước khi bật tích hợp, sau 5 phút idle và trong lúc bấm liên tiếp với các dịch vụ HA khác giữ cùng trạng thái.
+
+Nếu **Pulsar connected** tắt, kiểm tra DNS và outbound TLS tới `mqe.tuyaus.com:8285`, region, kênh và quyền Message Service. Nếu kết nối bật nhưng **Rejected frames** tăng, tải **Chẩn đoán** và gửi thống kê cùng mã lỗi. Nếu **Verified frames** tăng mà **Switch test reports** đứng yên, kiểm tra Device ID, danh sách test devices và code `switch`, `switch_led`, `switch_1` đến `switch_3`. Diagnostic có số đếm, loại lỗi và thời gian xử lý trước ACK tính bằng ms. Secret nằm trong config entry, vì vậy giữ kín backup và thư mục `.storage`.
+
+## Thêm khóa sau khi công tắc đạt
+
+1. Kiểm tra app Tuya có nhận lịch sử mở và pin của khóa. Nếu reset cuối tuần, kiểm tra lại Device ID rồi gắn khóa vào test devices. Reset có thể xóa cấu hình vân tay hoặc PIN tùy mẫu khóa.
+2. Vào **Cấu hình** của tích hợp để sửa danh sách JSON. Mỗi khóa có một ID nội bộ ngoài cùng. Có thể tự đặt cho mục mới, ví dụ `cua_chinh`. Với khóa đã thêm, giữ nguyên ID nội bộ và đánh dấu **Xác nhận thay Device ID** khi thay `device_id`. Các entity ID giữ nguyên và giá trị cảm biến của thiết bị cũ sẽ được xóa trong runtime.
+
+```json
+{
+  "cua_chinh": {
+    "device_id": "DEVICE_ID_MOI",
+    "name": "Cửa chính",
+    "people": {"fingerprint:7": "Lan", "card:3": "Phương"}
+  }
+}
+```
+
+3. Thử cùng một vân tay vài lần, sau đó thử hai người khác nhau, chuông và mở từ trong nếu khóa có hỗ trợ. Đối chiếu với lịch sử app, timestamp và entity. Nếu gửi mẫu để hoàn thiện, dùng JSON đã giải mã và chỉ giữ DP/code, kiểu giá trị, ID người đã thay bằng ID mẫu và timestamp. Bỏ thông tin nhận dạng thiết bị thật, raw DP và thông tin xác thực.
+4. Pin mặc định ở chế độ `raw`. Đối chiếu giá trị với app rồi chọn `percent` nếu DP đã là %, hoặc `scale_1` nếu dữ liệu cần chia 10. Chế độ đã chọn áp dụng cho mọi khóa trong entry đó.
+5. Chỉ chuyển Production sau khi đã đối chiếu Push thực tế. Bỏ khóa khỏi danh sách test ở Tuya, đặt rule Production theo phạm vi thiết bị cần nhận rồi thêm entry Production riêng. Tắt entry Test nếu đã thử xong. Vì HA cấp entity riêng theo entry, kiểm tra lại các automation khi chuyển môi trường. Xóa khóa khỏi danh sách cấu hình có thể để lại entity cũ trong registry. Có thể xóa chúng ở giao diện HA sau khi xác nhận đã bỏ khóa.
+
+## Entity và ví dụ automation
+
+| Entity | Dữ liệu |
+| --- | --- |
+| Event Unlock / Doorbell / Alarm | Mở khóa, chuông, cảnh báo. Hai bản tin thực có ID riêng vẫn phát hai sự kiện với cùng người. |
+| Sensor Battery report / Last unlock method / Last credential ID / Last person / Last unlock | Số pin đọc lại, lần mở gần nhất và ánh xạ ID người. |
+| Sensor Last report received / Cloud publish delay / Publish to HA delay | Dữ liệu chẩn đoán theo khóa. |
+| Binary sensor Pulsar connected / Reported online | Kết nối Cloud và online/offline do thiết bị báo. Offline hoặc online không biểu thị cửa vật lý đóng hay mở. |
+
+Các ví dụ sau chỉ dùng sau khi DP tương ứng đã được kiểm tra trên khóa thật. Đổi entity ID và đối tượng nhận theo HA của anh. Event entity có thuộc tính `event_id` để phân biệt hai sự kiện tới cùng mili giây.
+
+```yaml
+- alias: "Cửa chính mở thì bật đèn"
+  triggers:
+    - trigger: state
+      entity_id: event.cua_chinh_unlock
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.to_state is not none
+           and trigger.to_state.attributes.event_id is defined
+           and (trigger.from_state is none or
+                trigger.to_state.attributes.event_id != trigger.from_state.attributes.get('event_id')) }}
+  actions:
+    - action: light.turn_on
+      target:
+        entity_id: light.hanh_lang
+
+- alias: "Loa chào người mở cửa"
+  triggers:
+    - trigger: state
+      entity_id: event.cua_chinh_unlock
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.to_state is not none
+           and trigger.to_state.attributes.get('person_name') is not none }}
+  actions:
+    - action: tts.speak
+      target:
+        entity_id: tts.google_translate_vi_com
+      data:
+        media_player_entity_id: media_player.loa_nha_tam
+        message: "Chào {{ trigger.to_state.attributes.person_name }}"
+
+- alias: "Telegram báo pin khóa thấp"
+  mode: single
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.cua_chinh_battery_report
+      below: 20
+  actions:
+    - action: telegram_bot.send_message
+      data:
+        message: "Pin khóa cửa chính dưới 20%."
+    - delay: "24:00:00"
+
+- alias: "Telegram báo cạy khóa"
+  triggers:
+    - trigger: state
+      entity_id: event.cua_chinh_alarm
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.to_state is not none
+           and trigger.to_state.attributes.get('event_type') == 'pry' }}
+  actions:
+    - action: telegram_bot.send_message
+      data:
+        message: "Khóa cửa chính vừa báo cảnh báo cạy khóa."
+```
+
+Mẫu Telegram pin báo khi giá trị vượt xuống dưới 20% và giới hạn gửi lại trong vòng 24 giờ trong phiên HA hiện tại. Mẫu dùng bot mặc định. Nếu HA có nhiều bot, dùng cấu hình Telegram của anh để chọn bot và chat nhận.
+
+## Cập nhật và rollback
+
+Sao lưu HA trước khi đổi bản. Giữ config entry và thư mục `.storage`. Ghi đè thư mục integration bằng bản cùng domain rồi restart HA. Nếu gặp lỗi, tắt entry trong giao diện, phục hồi thư mục integration cũ và restart. Nếu cần quay về trước khi cài alpha, xóa entry từ giao diện rồi xóa thư mục integration và restart. Tích hợp Tuya chính thức hoạt động độc lập.
+
+Các nguồn giao thức được ghi trong `KIEM_THU.md`. Toàn bộ dependency runtime lấy từ HA Core. ZIP kèm mã nguồn và bài kiểm thử.

@@ -1,0 +1,11 @@
+{
+  "domain": "vietphuong_tuya_lock_monitor",
+  "name": "VietPhuong Tuya Lock Monitor",
+  "codeowners": ["@phuongtrangpt"],
+  "config_flow": true,
+  "documentation": "https://github.com/phuongtrangpt/ha-tuya-lock-monitor",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "requirements": [],
+  "version": "0.1.0-alpha.1"
+}

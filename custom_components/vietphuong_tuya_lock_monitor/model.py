@@ -1,0 +1,268 @@
+"""Allowlisted device reports and bounded replay protection."""
+
+import json
+from collections import OrderedDict
+from datetime import UTC, datetime
+from hashlib import blake2s
+
+METHODS = {
+    "unlock_fingerprint": "fingerprint",
+    "unlock_password": "password",
+    "unlock_temporary": "temporary",
+    "unlock_card": "card",
+    "unlock_face": "face",
+    "unlock_key": "key",
+    "unlock_app": "app",
+    "open_inside": "inside",
+    "unlock_hand": "hand",
+}
+DP_CODES = dict(
+    zip(
+        ("1", "2", "3", "5", "6", "7", "8", "12", "15", "17", "19", "23"),
+        (
+            "unlock_fingerprint",
+            "unlock_password",
+            "unlock_temporary",
+            "unlock_card",
+            "unlock_face",
+            "unlock_key",
+            "alarm_lock",
+            "residual_electricity",
+            "unlock_app",
+            "open_inside",
+            "doorbell",
+            "unlock_hand",
+        ),
+        strict=True,
+    )
+)
+ALARM_TYPES = frozenset(
+    (
+        "wrong_finger wrong_password wrong_card wrong_face tongue_bad too_hot "
+        "unclosed_time tongue_not_out pry key_in low_battery power_off shock defense "
+        "stay_alarm doorbell Inside_door_handle_unlocking Inside_door_handle_locking"
+    ).split()
+)
+FUTURE_MS = 5_000
+MAX_SEEN = 2048
+
+
+def valid_ms(value, received):
+    return type(value) is int and 1_000_000_000_000 <= value <= received + FUTURE_MS
+
+
+def publish_ms(value):
+    if isinstance(value, str) and len(value) <= 40:
+        try:
+            parsed = datetime.fromisoformat(value)
+            if parsed.tzinfo is not None:
+                return int(parsed.timestamp() * 1000)
+        except (ValueError, OverflowError):
+            pass
+    return None
+
+
+def integer(value):
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and len(value) <= 3 and value.isascii() and value.isdecimal():
+        return int(value)
+    return None
+
+
+def as_bool(value):
+    if type(value) is bool:
+        return value
+    return {"true": True, "false": False}.get(value) if isinstance(value, str) else None
+
+
+def reported_dp(item):
+    reported = item.get("code")
+    numeric_keys = [k for k in item if len(k) <= 3 and k.isascii() and k.isdecimal()]
+    if numeric_keys:
+        if len(numeric_keys) != 1:
+            return None, None
+        key = numeric_keys[0]
+        code = DP_CODES.get(key)
+        if reported is not None and reported != code:
+            return None, None
+        return code, item.get("value", item[key])
+    code = reported if isinstance(reported, str) and reported in DP_CODES.values() else None
+    return code, item.get("value")
+
+
+def latency(occurred, published, received):
+    return {
+        "cloud_latency": published - occurred
+        if published is not None and occurred <= published <= received + FUTURE_MS
+        else None,
+        "ha_latency": received - published
+        if published is not None and occurred <= published <= received
+        else None,
+    }
+
+
+class Reports:
+    def __init__(self, settings, saved, started_ms):
+        self.settings = settings
+        self.started_ms = started_ms
+        self.slots = {obj["device_id"]: slot for slot, obj in settings["devices"].items()}
+        self.states = {
+            slot: self.restore(saved.get("states", {}).get(slot, {}), row["device_id"])
+            for slot, row in settings["devices"].items()
+        }
+        self.seen = OrderedDict.fromkeys(saved.get("seen", [])[-MAX_SEEN:])
+        self.stats = dict(duplicates=0, stale=0, filtered=0, accepted=0, test_reports=0)
+        self.test = {}
+        self.event_age_ms = settings["event_age_seconds"] * 1000
+
+    @staticmethod
+    def restore(state, device_id):
+        if state.get("device_id") != device_id:
+            return {"device_id": device_id}
+        return {key: value for key, value in state.items() if key not in ("online", "online_ms")}
+
+    def snapshot(self):
+        return {
+            "states": {slot: state.copy() for slot, state in self.states.items()},
+            "seen": list(self.seen),
+        }
+
+    def remember(self, device, identity, index, code):
+        key = blake2s(
+            json.dumps([device, identity, index, code]).encode(), digest_size=16
+        ).hexdigest()
+        if key in self.seen:
+            self.stats["duplicates"] += 1
+            return None
+        self.seen[key] = None
+        if len(self.seen) > MAX_SEEN:
+            self.seen.popitem(last=False)
+        return key
+
+    def feed(self, ack_id, protocol, data, publish_time, received):
+        """Return changed slot and transient events, without retaining payloads."""
+        device = data.get("devId")
+        if not isinstance(device, str):
+            return None, []
+        slot = self.slots.get(device)
+        test_device = self.settings.get("test_device_id")
+        is_test = self.settings["environment"] == "test" and device == test_device
+        if slot is None and not is_test:
+            self.stats["filtered"] += 1
+            return None, []
+        identity = data.get("dataId")
+        if not isinstance(identity, str) or not 1 <= len(identity) <= 128:
+            identity = ack_id
+        published = publish_ms(publish_time)
+        if is_test:
+            self.test_report(protocol, data, received, published, device, identity)
+            return None, []
+        state = self.states[slot]
+        events = []
+        if protocol == 20:
+            biz = data.get("bizCode")
+            biz_data = data.get("bizData")
+            occurred = biz_data.get("time") if isinstance(biz_data, dict) else None
+            if not valid_ms(occurred, received):
+                occurred = data.get("ts")
+            if (
+                biz in ("online", "offline")
+                and valid_ms(occurred, received)
+                and self.started_ms <= occurred <= received
+                and received - occurred <= self.event_age_ms
+                and occurred >= state.get("online_ms", 0)
+                and self.remember(device, identity, 0, biz)
+            ):
+                state.update(online=biz == "online", online_ms=occurred)
+                return self.received(slot, received), events
+            return None, []
+        items = data.get("status")
+        if protocol != 4 or not isinstance(items, list):
+            return None, []
+        accepted = False
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            code, value = reported_dp(item)
+            occurred = item.get("t")
+            if code is None or not valid_ms(occurred, received):
+                continue
+            report = self.interpret(code, value)
+            if report is None:
+                continue
+            event_id = self.remember(device, identity, index, code)
+            if event_id is None:
+                continue
+            accepted = True
+            kind, detail = report
+            if kind == "battery":
+                if occurred >= state.get("battery_ms", 0):
+                    state.update(battery=detail, battery_ms=occurred)
+            fresh = (
+                self.started_ms <= occurred <= received and received - occurred <= self.event_age_ms
+            )
+            attributes = {
+                "event_id": event_id,
+                "code": code,
+                "timestamp": datetime.fromtimestamp(occurred / 1000, UTC).isoformat(),
+            }
+            if kind == "unlock":
+                method, credential = detail
+                name_key = f"{method}:{credential}"
+                person = self.settings["devices"][slot]["people"].get(name_key)
+                attributes.update(method=method, credential_id=credential, person_name=person)
+                if occurred >= state.get("unlock_ms", 0):
+                    state.update(
+                        unlock_ms=occurred, method=method, credential=credential, person=person
+                    )
+            if kind != "battery" and fresh:
+                events.append(
+                    (kind, attributes | {"detail": detail} if kind == "alarm" else attributes)
+                )
+            elif kind != "battery":
+                self.stats["stale"] += 1
+            if occurred >= state.get("latency_ms", 0):
+                state.update(latency(occurred, published, received), latency_ms=occurred)
+        return (self.received(slot, received) if accepted else None), events
+
+    def received(self, slot, received):
+        self.stats["accepted"] += 1
+        self.states[slot]["last_received"] = received
+        return slot
+
+    def interpret(self, code, value):
+        if code == "residual_electricity":
+            raw = integer(value)
+            if raw is not None and 0 <= raw <= 100:
+                return "battery", raw
+        elif code == "alarm_lock" and isinstance(value, str) and value in ALARM_TYPES:
+            return "alarm", value
+        elif code == "doorbell" and as_bool(value) is True:
+            return "doorbell", None
+        elif code == "open_inside" and as_bool(value) is not None:
+            return "unlock", ("inside", None)
+        elif (code == "unlock_key" and integer(value) == 1) or (
+            code == "unlock_app" and integer(value) is not None
+        ):
+            return "unlock", (METHODS[code], None)
+        elif code in METHODS and code not in ("unlock_key", "unlock_app", "open_inside"):
+            credential = integer(value)
+            if credential is not None and 0 <= credential <= 999:
+                return "unlock", (METHODS[code], credential)
+        return None
+
+    def test_report(self, protocol, data, received, published, device, identity):
+        items = data.get("status")
+        if protocol != 4 or not isinstance(items, list):
+            return
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            code = item.get("code")
+            occurred = item.get("t")
+            if code not in ("switch", "switch_led", "switch_1", "switch_2", "switch_3"):
+                continue
+            if valid_ms(occurred, received) and self.remember(device, identity, index, code):
+                self.stats["test_reports"] += 1
+                self.test = {"last_received": received, **latency(occurred, published, received)}

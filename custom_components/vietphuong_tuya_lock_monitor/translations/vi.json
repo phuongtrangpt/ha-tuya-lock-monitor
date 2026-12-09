@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tuya Cloud Message Service",
+        "description": "Chọn Test để thử công tắc. Nhập Device ID của ít nhất một khóa hoặc công tắc thử.",
+        "data": {
+          "access_id": "Access ID",
+          "access_secret": "Access Secret",
+          "region": "Vùng",
+          "environment": "Kênh",
+          "test_device_id": "Device ID công tắc thử",
+          "device_id": "Device ID khóa",
+          "device_name": "Tên khóa"
+        }
+      }
+    },
+    "error": {
+      "invalid_devices": "Kiểm tra Device ID, tên và kênh.",
+      "invalid_credentials": "Kiểm tra định dạng Access ID và Access Secret.",
+      "invalid_auth": "Broker từ chối subscription. Kiểm tra thông tin xác thực, vùng, kênh và Message Service.",
+      "cannot_connect": "Không kết nối được đến broker.",
+      "confirm_migration": "Xác nhận đổi Device ID để giữ ID các entity hiện có."
+    },
+    "abort": {
+      "already_configured": "Dự án và kênh này đã được cấu hình.",
+      "already_in_progress": "Dự án và kênh này đã được cấu hình."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Thiết bị và bản tin",
+        "description": "Giữ nguyên khóa ngoài cùng trong JSON để giữ ID entity. Mỗi mục chứa device_id, name và people (ví dụ {\"fingerprint:7\": \"Lan\"}). Xóa ID công tắc để tắt chế độ thử. Pin: raw = giá trị gốc, percent = dùng trực tiếp %, scale_1 = chia 10.",
+        "data": {
+          "devices": "Danh sách thiết bị (JSON)",
+          "test_device_id": "Device ID công tắc thử",
+          "battery_mode": "Cách biểu diễn pin",
+          "event_age_seconds": "Tuổi sự kiện tối đa (giây)",
+          "confirm_migration": "Xác nhận thay Device ID"
+        }
+      }
+    },
+    "error": {
+      "invalid_devices": "Kiểm tra Device ID, tên và kênh.",
+      "invalid_credentials": "Kiểm tra định dạng Access ID và Access Secret.",
+      "invalid_auth": "Broker từ chối subscription. Kiểm tra thông tin xác thực, vùng, kênh và Message Service.",
+      "cannot_connect": "Không kết nối được đến broker.",
+      "confirm_migration": "Xác nhận đổi Device ID để giữ ID các entity hiện có."
+    }
+  }
+}

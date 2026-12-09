@@ -1,0 +1,17 @@
+{
+  "payload": {
+    "data": {
+      "dataId": "00066234FE461249850F6E076B03000D",
+      "devId": "fixture-switch",
+      "productKey": "fixture-product",
+      "status": [{"3": "true", "code": "switch_3", "t": 1796829604090, "value": true}]
+    },
+    "encryptVersion": "v2",
+    "protocol": 4,
+    "pv": "2.0",
+    "t": 1796829604221
+  },
+  "messageId": "CJaimoYBEAAwAA==",
+  "publishTime": "2026-12-09T15:20:04.231Z",
+  "redeliveryCount": 0
+}

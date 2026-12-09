@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tuya Cloud Message Service",
+        "description": "Choose Test for the switch trial. At least one lock or test switch ID is required.",
+        "data": {
+          "access_id": "Access ID",
+          "access_secret": "Access Secret",
+          "region": "Region",
+          "environment": "Channel",
+          "test_device_id": "Test switch Device ID",
+          "device_id": "Lock Device ID",
+          "device_name": "Lock name"
+        }
+      }
+    },
+    "error": {
+      "invalid_devices": "Check device IDs, names and channel.",
+      "invalid_credentials": "Check the Access ID and Access Secret format.",
+      "invalid_auth": "The broker refused the subscription. Check credentials, region, channel and Message Service.",
+      "cannot_connect": "Could not connect to the broker.",
+      "confirm_migration": "Confirm migration to retain existing entity IDs."
+    },
+    "abort": {
+      "already_configured": "This project and channel are already configured.",
+      "already_in_progress": "This project and channel are already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Devices and reports",
+        "description": "Keep the outer device key to preserve entity IDs. Each row contains device_id, name and people (for example {\"fingerprint:7\": \"Lan\"}). Leave the test ID empty to disable it. Battery modes: raw = raw value, percent = value as percent, scale_1 = value divided by 10.",
+        "data": {
+          "devices": "Device mapping (JSON)",
+          "test_device_id": "Test switch Device ID",
+          "battery_mode": "Battery representation",
+          "event_age_seconds": "Maximum event age (seconds)",
+          "confirm_migration": "Confirm Device ID migration"
+        }
+      }
+    },
+    "error": {
+      "invalid_devices": "Check device IDs, names and channel.",
+      "invalid_credentials": "Check the Access ID and Access Secret format.",
+      "invalid_auth": "The broker refused the subscription. Check credentials, region, channel and Message Service.",
+      "cannot_connect": "Could not connect to the broker.",
+      "confirm_migration": "Confirm migration to retain existing entity IDs."
+    }
+  }
+}
