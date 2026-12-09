@@ -1,5 +1,9 @@
 # Thay đổi
 
+## 0.1.0-alpha.3
+
+- Xác thực payload bằng tag AES-GCM như SDK Pulsar Python của Tuya. Sửa lỗi bản tin Cloud bị loại ở lớp chữ ký MD5 trước bước giải mã.
+
 ## 0.1.0-alpha.2
 
 - Thêm vùng Singapore (`mqe-sg.iotbing.com`) cho Tuya Cloud Message Service.

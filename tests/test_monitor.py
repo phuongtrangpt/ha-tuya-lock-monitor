@@ -14,7 +14,6 @@ from custom_components.vietphuong_tuya_lock_monitor.model import MAX_SEEN, Repor
 from custom_components.vietphuong_tuya_lock_monitor.protocol import (
     Decoder,
     RejectedFrame,
-    md5_hex,
     websocket_parameters,
 )
 from custom_components.vietphuong_tuya_lock_monitor.transport import Transport
@@ -44,14 +43,11 @@ def wire():
     return fixture("synthetic-gcm-switch.json")
 
 
-def change_ciphertext(frame, resign):
+def change_ciphertext(frame):
     payload = json.loads(b64decode(frame["payload"]))
     ciphertext = bytearray(b64decode(payload["data"]))
     ciphertext[-1] ^= 1
     payload["data"] = b64encode(ciphertext).decode()
-    if resign:
-        fields = [f"{key}={payload[key]}" for key in sorted(payload) if key != "sign"]
-        payload["sign"] = md5_hex("||".join([*fields, SECRET]))
     frame["payload"] = b64encode(json.dumps(payload).encode()).decode()
     return frame
 
@@ -62,13 +58,23 @@ class ProtocolTests(TestCase):
         self.assertEqual(protocol, 4)
         self.assertEqual(data, fixture("switch.json")["payload"]["data"])
 
-    def test_bad_tag_with_valid_signature(self):
+    def test_modified_tag_is_rejected(self):
         with self.assertRaisesRegex(RejectedFrame, "^invalid_tag$"):
-            Decoder(SECRET).decode(change_ciphertext(wire(), True))
+            Decoder(SECRET).decode(change_ciphertext(wire()))
 
-    def test_bad_signature(self):
-        with self.assertRaisesRegex(RejectedFrame, "^invalid_signature$"):
-            Decoder(SECRET).decode(change_ciphertext(wire(), False))
+    def test_valid_gcm_with_different_or_missing_legacy_signature(self):
+        for signature in ("0" * 32, None):
+            with self.subTest(signature=signature):
+                frame = wire()
+                payload = json.loads(b64decode(frame["payload"]))
+                if signature is None:
+                    payload.pop("sign", None)
+                else:
+                    payload["sign"] = signature
+                frame["payload"] = b64encode(json.dumps(payload).encode()).decode()
+                protocol, data = Decoder(SECRET).decode(frame)
+                self.assertEqual(protocol, 4)
+                self.assertEqual(data, fixture("switch.json")["payload"]["data"])
 
     def test_malformed_and_ecb(self):
         for frame, reason in (
@@ -232,7 +238,7 @@ class TransportTests(IsolatedAsyncioTestCase):
         socket = web.WebSocketResponse()
         await socket.prepare(request)
         if self.handshakes == 1:
-            for frame in (wire(), change_ciphertext(wire(), True)):
+            for frame in (wire(), change_ciphertext(wire())):
                 await socket.send_json(frame)
                 self.acks.append(await socket.receive_json())
             await socket.close()

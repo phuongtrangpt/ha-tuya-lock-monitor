@@ -5,7 +5,6 @@ import re
 from base64 import b64decode
 from binascii import Error as Base64Error
 from hashlib import md5
-from hmac import compare_digest
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -59,7 +58,6 @@ class Decoder:
         key = secret[8:24].encode()
         if len(key) != 16:
             raise ValueError("invalid_secret")
-        self.secret = secret
         self.cipher = AESGCM(key)
 
     def decode(self, frame):
@@ -70,21 +68,8 @@ class Decoder:
             payload = object_json(b64decode(frame["payload"], validate=True))
             if payload.get("encryptVersion") != "v2" or payload.get("pv") != "2.0":
                 raise RejectedFrame("unsupported_version")
-            signature = payload.get("sign")
-            fields = []
-            for key, value in sorted(payload.items()):
-                if key == "sign" or value is None or value == "":
-                    continue
-                if type(value) not in (str, int):
-                    raise RejectedFrame("invalid_signature_fields")
-                fields.append(f"{key}={value}")
-            expected = md5_hex("||".join([*fields, self.secret]))
-            if (
-                not isinstance(signature, str)
-                or not re.fullmatch(r"[0-9a-fA-F]{32}", signature)
-                or not compare_digest(signature.lower(), expected)
-            ):
-                raise RejectedFrame("invalid_signature")
+            # Tuya's Pulsar SDK authenticates GCM data with the AEAD tag.
+            # The envelope's legacy MD5 field is not part of this check.
             encrypted = b64decode(payload["data"], validate=True)
             if len(encrypted) <= 28:
                 raise RejectedFrame("truncated_ciphertext")

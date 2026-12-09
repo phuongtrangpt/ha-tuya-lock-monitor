@@ -1,4 +1,4 @@
-# VietPhuong Tuya Lock Monitor 0.1.0-alpha.2
+# VietPhuong Tuya Lock Monitor 0.1.0-alpha.3
 
 Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Message Service. Bản alpha ưu tiên xác minh Push bằng công tắc. Tích hợp chỉ nhận dữ liệu qua WebSocket và gửi ACK cho broker. Không cần Local Key, REST polling hay port inbound trên MikroTik.
 
@@ -7,7 +7,7 @@ Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Messa
 1. Giải nén ZIP. Chép thư mục `custom_components/vietphuong_tuya_lock_monitor` vào thư mục cấu hình Home Assistant. Đường dẫn cuối phải là `/config/custom_components/vietphuong_tuya_lock_monitor/manifest.json`.
 2. Khởi động lại Home Assistant. Vào **Cài đặt → Thiết bị & dịch vụ → Thêm tích hợp → VietPhuong Tuya Lock Monitor**.
 3. Chọn vùng trùng Data Center của Cloud Project (Singapore dùng `mqe-sg.iotbing.com`) và kênh `event-test`. Nhập Access ID và Access Secret của dự án ngay trong Home Assistant. Điền Device ID công tắc thử. Có thể để trống Device ID khóa trong lần thử đầu.
-4. Mở thiết bị của tích hợp và kiểm tra **Pulsar connected**. Khi thêm tích hợp, HA thử bắt tay broker với subscription mặc định trước khi lưu cấu hình. Chỉ số **Verified frames** xác nhận bước giải mã và xác thực từng bản tin sau đó.
+4. Mở thiết bị của tích hợp và kiểm tra **Pulsar connected**. Khi thêm tích hợp, HA thử bắt tay broker với subscription mặc định trước khi lưu cấu hình. Chỉ số **Verified frames** xác nhận bước giải mã và xác thực tag AES-GCM của từng bản tin sau đó.
 
 Bản này kiểm thử trên HA Core 2025.12.0. Để cài qua HACS, thêm [repo GitHub](https://github.com/phuongtrangpt/ha-tuya-lock-monitor) trong **HACS → Custom repositories → Integration**. Bật hiển thị bản beta để chọn pre-release alpha, cài và khởi động lại Home Assistant. Với bản đã cài thủ công, giữ nguyên cấu hình tích hợp khi chuyển sang quản lý qua HACS. Các bản đã phát hành và ZIP nằm trong [GitHub Releases](https://github.com/phuongtrangpt/ha-tuya-lock-monitor/releases).
 
