@@ -49,6 +49,10 @@ async def smoke(directory):
             ),
             patch(f"{TRANSPORT}.probe", autospec=True) as probe,
             patch(f"{TRANSPORT}.run", idle),
+            patch(
+                f"custom_components.{DOMAIN}.cloud.CloudStatus.status",
+                return_value=[{"code": "residual_electricity", "value": 75}],
+            ),
         ):
             flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
             assert flow["type"] == "form", flow
@@ -73,6 +77,9 @@ async def smoke(directory):
             entity_id = "event.front_unlock"
             battery_id = "sensor.front_battery_report"
             assert hass.states.get(entity_id).state == "unknown"
+            assert hass.states.get(battery_id).state == "75"
+            assert hass.states.get(battery_id).attributes["source"] == "cloud_api"
+            cloud_task = monitor.cloud_task
             now = int(time() * 1000)
             previous = None
             for identifier in ("event1", "event2"):
@@ -111,6 +118,7 @@ async def smoke(directory):
             assert result["type"] == "create_entry", result
             await hass.async_block_till_done()
             assert monitor.task.cancelled()
+            assert cloud_task.cancelled()
             assert hass.states.get(entity_id).state == "unknown"
             assert hass.states.get(battery_id).state == "8.2"
             assert hass.states.get(battery_id).attributes["unit_of_measurement"] == "%"
@@ -121,6 +129,7 @@ async def smoke(directory):
                 "devices": json.dumps(migration),
                 "test_device_id": "smoke-switch",
                 "battery_mode": "percent",
+                "cloud_battery_enabled": False,
                 "event_age_seconds": 60,
                 "confirm_migration": False,
             }

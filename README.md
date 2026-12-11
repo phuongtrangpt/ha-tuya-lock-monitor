@@ -1,6 +1,6 @@
-# VietPhuong Tuya Lock Monitor 0.1.0-alpha.4
+# VietPhuong Tuya Lock Monitor 0.1.0-alpha.5
 
-Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Message Service. Bản alpha ưu tiên xác minh Push bằng công tắc. Tích hợp chỉ nhận dữ liệu qua WebSocket và gửi ACK cho broker. Không cần Local Key, REST polling hay port inbound trên MikroTik.
+Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Message Service. Bản alpha ưu tiên xác minh Push bằng công tắc. Tích hợp chỉ nhận dữ liệu qua WebSocket và gửi ACK cho broker. Không cần Local Key hay mở cổng inbound trên MikroTik. Cloud API chỉ đọc pin và có thể tắt độc lập.
 
 ## Cài trên HAOS
 
@@ -10,6 +10,18 @@ Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Messa
 4. Mở thiết bị của tích hợp và kiểm tra **Pulsar connected**. Khi thêm tích hợp, HA thử bắt tay broker với subscription mặc định trước khi lưu cấu hình. Chỉ số **Verified frames** xác nhận bước giải mã và xác thực tag AES-GCM của từng bản tin sau đó.
 
 Bản này kiểm thử trên HA Core 2025.12.0. Để cài qua HACS, thêm [repo GitHub](https://github.com/phuongtrangpt/ha-tuya-lock-monitor) trong **HACS → Custom repositories → Integration**. Bật hiển thị bản beta để chọn pre-release alpha, cài và khởi động lại Home Assistant. Với bản đã cài thủ công, giữ nguyên cấu hình tích hợp khi chuyển sang quản lý qua HACS. Các bản đã phát hành và ZIP nằm trong [GitHub Releases](https://github.com/phuongtrangpt/ha-tuya-lock-monitor/releases).
+
+## Đồng bộ pin
+
+Khi có ít nhất một khóa, tích hợp đọc `residual_electricity` qua Cloud API ngay sau setup, bao gồm lần khởi động lại hoặc lưu cấu hình. Mục **Đồng bộ pin qua Cloud API** bật mặc định. Đổi **Chu kỳ đồng bộ pin (phút)** trong Options nếu cần. Mặc định 30 phút, phạm vi 5–1440 phút. Cấu hình chỉ có công tắc thử sẽ không polling.
+
+Project Tuya cần quyền đọc **Get Device Status** cho thiết bị đã liên kết. Kiểm tra entity **Cloud status API** để biết lần gọi thành công hay thất bại và **Pulsar connected** để kiểm tra luồng sự kiện. Lỗi Cloud API không dừng Push. Có thể xem mã lỗi an toàn trong chẩn đoán hoặc thuộc tính `cloud_error` của **Battery report**.
+
+Trong cấu hình khóa, chọn `percent` nếu Cloud/app xác nhận khóa báo trực tiếp 0–100, hoặc `scale_1` nếu model báo 0–1000 và cần chia 10. Mỗi mục khóa có thể thêm `"battery_mode": "percent"` để ghi đè lựa chọn chung. `raw` giữ cách hiển thị cũ. Khi chưa có số hợp lệ, HA hiện **Không rõ**. **Battery report** ghi nguồn và giờ cập nhật cuối. Thời điểm đọc Cloud là lúc HA lấy snapshot, vì API này không cho biết lúc khóa đo pin. Cảnh báo pin yếu vẫn là sự kiện riêng.
+
+Khi khóa đã báo DP pin qua Push, snapshot Cloud thiếu timestamp chỉ dùng đối chiếu. Nếu giá trị khác, xem `cloud_battery_result: older_or_unordered`; số pin từ Push tiếp tục có ưu tiên. Khóa chỉ báo pin qua API vẫn đồng bộ định kỳ. Chỉ Push phát Event Entity, và thuộc tính `source` của sự kiện là `push`.
+
+Xem [KIEM_THU.md](KIEM_THU.md) để đọc bảng so sánh, giới hạn và hướng đánh giá Local LAN. Khi cập nhật, giữ config entry và các khóa ngoài cùng trong JSON để giữ entity ID.
 
 ## Test công tắc trước
 

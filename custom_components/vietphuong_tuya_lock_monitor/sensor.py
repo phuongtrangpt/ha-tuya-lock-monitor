@@ -69,10 +69,30 @@ class Telemetry(MonitorEntity, SensorEntity):
             self._attr_state_class = SensorStateClass.MEASUREMENT
         if slot == "project" or key.endswith("_latency"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        if key == "battery" and monitor.settings["battery_mode"] != "raw":
+        if key == "battery" and monitor.reports.battery_mode(slot) != "raw":
             self._attr_native_unit_of_measurement = "%"
             self._attr_device_class = SensorDeviceClass.BATTERY
             self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def extra_state_attributes(self):
+        if self.key != "battery":
+            return None
+        state = self.reported
+        attributes = {}
+        for key, label in (
+            ("battery_ms", "last_battery_update"),
+            ("cloud_status_ms", "last_cloud_status"),
+        ):
+            if timestamp := state.get(key):
+                attributes[label] = datetime.fromtimestamp(timestamp / 1000, UTC).isoformat()
+        if "battery" in state:
+            attributes["source"] = state.get("battery_source", "push")
+        if "cloud_battery_result" in state:
+            attributes["cloud_battery_result"] = state["cloud_battery_result"]
+        if error := self.monitor.cloud_errors.get(self.slot):
+            attributes["cloud_error"] = error
+        return attributes
 
     @property
     def native_value(self):
@@ -89,7 +109,7 @@ class Telemetry(MonitorEntity, SensorEntity):
         if (
             value is not None
             and self.key == "battery"
-            and self.monitor.settings["battery_mode"] == "scale_1"
+            and self.monitor.reports.battery_mode(self.slot) == "scale_1"
         ):
             return value / 10
         return value
