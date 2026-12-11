@@ -1,5 +1,11 @@
 # Thay đổi
 
+## 0.1.0-alpha.5
+
+- Đọc pin qua Tuya Cloud API khi khởi động và định kỳ, mặc định 30 phút. Có công tắc tùy chọn và cấu hình chu kỳ.
+- Giữ Push làm nguồn sự kiện. Snapshot không timestamp không ghi đè pin đã nhận qua Push.
+- Thêm nguồn và thời điểm cập nhật pin, tùy chọn scale theo từng khóa, và chẩn đoán Cloud API riêng.
+
 ## 0.1.0-alpha.4
 
 - Sửa lỗi hiển thị hướng dẫn nhập JSON trong màn hình tùy chọn.

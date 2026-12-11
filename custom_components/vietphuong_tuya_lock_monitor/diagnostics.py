@@ -4,6 +4,8 @@
 async def async_get_config_entry_diagnostics(hass, entry):
     monitor = entry.runtime_data
     return {
+        "cloud_battery_enabled": monitor.cloud_polling,
+        "cloud_status_results": list(monitor.cloud_errors.values()),
         "region": monitor.settings["region"],
         "environment": monitor.settings["environment"],
         "lock_count": len(monitor.settings["devices"]),

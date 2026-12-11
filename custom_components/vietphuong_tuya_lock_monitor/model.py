@@ -140,6 +140,38 @@ class Reports:
             self.seen.popitem(last=False)
         return key
 
+    def battery_mode(self, slot):
+        return self.settings["devices"][slot].get(
+            "battery_mode", self.settings.get("battery_mode", "raw")
+        )
+
+    def battery_value(self, slot, value):
+        raw = 1000 if value == "1000" else integer(value)
+        maximum = 1000 if self.battery_mode(slot) == "scale_1" else 100
+        return raw if raw is not None and 0 <= raw <= maximum else None
+
+    def cloud_battery(self, slot, status, received):
+        """Merge an untimestamped snapshot without touching the event stream."""
+        state = self.states[slot]
+        state["cloud_status_ms"] = received
+        values = [
+            item.get("value")
+            for item in status
+            if isinstance(item, dict) and item.get("code") == "residual_electricity"
+        ]
+        raw = self.battery_value(slot, values[0]) if len(values) == 1 else None
+        if raw is None:
+            state["cloud_battery_result"] = "missing_or_invalid"
+            return
+        state["cloud_battery_result"] = "valid"
+        if state.get("battery_ms") and state.get("battery_source") != "cloud_api":
+            # The status endpoint gives no measurement timestamp. Never use its
+            # retrieval time as evidence that it supersedes a timed push.
+            if state["battery"] != raw:
+                state["cloud_battery_result"] = "older_or_unordered"
+            return
+        state.update(battery=raw, battery_ms=received, battery_source="cloud_api")
+
     def feed(self, ack_id, protocol, data, publish_time, received):
         """Return changed slot and transient events, without retaining payloads."""
         device = data.get("devId")
@@ -188,7 +220,7 @@ class Reports:
             occurred = item.get("t")
             if code is None or not valid_ms(occurred, received):
                 continue
-            report = self.interpret(code, value)
+            report = self.interpret(code, value, slot)
             if report is None:
                 continue
             event_id = self.remember(device, identity, index, code)
@@ -196,14 +228,19 @@ class Reports:
                 continue
             accepted = True
             kind, detail = report
-            if kind == "battery":
-                if occurred >= state.get("battery_ms", 0):
-                    state.update(battery=detail, battery_ms=occurred)
             fresh = (
                 self.started_ms <= occurred <= received and received - occurred <= self.event_age_ms
             )
+            if kind == "battery":
+                if (
+                    fresh
+                    if state.get("battery_source") == "cloud_api"
+                    else occurred >= state.get("battery_ms", 0)
+                ):
+                    state.update(battery=detail, battery_ms=occurred, battery_source="push")
             attributes = {
                 "event_id": event_id,
+                "source": "push",
                 "code": code,
                 "timestamp": datetime.fromtimestamp(occurred / 1000, UTC).isoformat(),
             }
@@ -231,10 +268,10 @@ class Reports:
         self.states[slot]["last_received"] = received
         return slot
 
-    def interpret(self, code, value):
+    def interpret(self, code, value, slot):
         if code == "residual_electricity":
-            raw = integer(value)
-            if raw is not None and 0 <= raw <= 100:
+            raw = self.battery_value(slot, value)
+            if raw is not None:
                 return "battery", raw
         elif code == "alarm_lock" and isinstance(value, str) and value in ALARM_TYPES:
             return "alarm", value

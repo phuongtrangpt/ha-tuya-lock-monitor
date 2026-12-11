@@ -1,12 +1,14 @@
 """Bridge accepted reports into Home Assistant."""
 
-from asyncio import get_running_loop
+from asyncio import get_running_loop, sleep
+from random import uniform
 from time import monotonic, time
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
+from .cloud import CloudError, CloudStatus
 from .const import DOMAIN
 from .model import Reports
 from .transport import Transport
@@ -18,9 +20,14 @@ class Monitor:
         self.entry = entry
         self.settings = dict(entry.data) | dict(entry.options)
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}", private=True)
-        self.transport = Transport(
-            async_get_clientsession(hass), self.settings, self.on_data, self.on_update
+        session = async_get_clientsession(hass)
+        self.transport = Transport(session, self.settings, self.on_data, self.on_update)
+        self.cloud_polling = bool(
+            self.settings.get("cloud_battery_enabled", True) and self.settings["devices"]
         )
+        self.cloud_task = None
+        self.cloud_errors = {}
+        self.cloud = CloudStatus(session, self.settings) if self.cloud_polling else None
         self.dirty = False
         self.last_save_scheduled = -10.0
         self.project_timer = None
@@ -37,6 +44,38 @@ class Monitor:
         self.task = self.entry.async_create_background_task(
             self.hass, self.transport.run(), "Tuya Pulsar monitor"
         )
+        if self.cloud is not None:
+            self.cloud_task = self.entry.async_create_background_task(
+                self.hass, self.poll_battery(), "Tuya Cloud battery sync"
+            )
+
+    async def poll_battery(self):
+        interval = self.settings.get("cloud_battery_minutes", 30) * 60
+        due = dict.fromkeys(self.settings["devices"], 0.0)
+        failures = dict.fromkeys(due, 0)
+        while True:
+            for slot, device in self.settings["devices"].items():
+                if due[slot] > monotonic():
+                    continue
+                try:
+                    status = await self.cloud.status(device["device_id"])
+                except CloudError as error:
+                    self.cloud_errors[slot] = error.category
+                    async_dispatcher_send(self.hass, self.signal(slot))
+                    failures[slot] += 1
+                    delay = min(interval, 60 * 2 ** min(failures[slot] - 1, 10) * uniform(1, 1.1))
+                    if error.category == "rate_limited":
+                        due = {
+                            key: max(deadline, monotonic() + 60) for key, deadline in due.items()
+                        }
+                else:
+                    self.cloud_errors[slot] = None
+                    failures[slot] = 0
+                    delay = interval
+                    self.reports.cloud_battery(slot, status, int(time() * 1000))
+                    self.persist(slot)
+                due[slot] = monotonic() + delay
+            await sleep(max(0, min(due.values()) - monotonic()))
 
     def on_update(self):
         connected = self.transport.connected
@@ -60,14 +99,17 @@ class Monitor:
         slot, events = self.reports.feed(ack_id, protocol, data, published, received)
         if slot is None:
             return
+        self.persist(slot)
+        for kind, attributes in events:
+            async_dispatcher_send(self.hass, self.signal(slot, kind), attributes)
+
+    def persist(self, slot):
         self.dirty = True
         now = monotonic()
         if now - self.last_save_scheduled >= 10:
             self.last_save_scheduled = now
             self.store.async_delay_save(self.snapshot, 10)
         async_dispatcher_send(self.hass, self.signal(slot))
-        for kind, attributes in events:
-            async_dispatcher_send(self.hass, self.signal(slot, kind), attributes)
 
     def snapshot(self):
         return self.reports.snapshot()

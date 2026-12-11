@@ -37,7 +37,9 @@
           "test_device_id": "Test switch Device ID",
           "battery_mode": "Battery representation",
           "event_age_seconds": "Maximum event age (seconds)",
-          "confirm_migration": "Confirm Device ID migration"
+          "confirm_migration": "Confirm Device ID migration",
+          "cloud_battery_enabled": "Sync battery through Cloud API",
+          "cloud_battery_minutes": "Battery sync interval (minutes)"
         }
       }
     },
