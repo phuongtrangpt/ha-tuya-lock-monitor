@@ -11,6 +11,7 @@ output = ROOT / f"ha-tuya-lock-monitor-{version}.zip"
 files = [
     *COMPONENT.glob("*.py"),
     *COMPONENT.glob("*.json"),
+    COMPONENT / "services.yaml",
     *COMPONENT.glob("translations/*.json"),
     *ROOT.glob("tests/*.py"),
     *ROOT.glob("tests/fixtures/*.json"),

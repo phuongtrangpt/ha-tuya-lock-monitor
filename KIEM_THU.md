@@ -71,3 +71,32 @@ Push là nguồn sự kiện duy nhất. REST lấy snapshot pin riêng, chỉ c
 - Kiểm thử offline bằng Python gồm luồng Push cũ, pin hợp lệ/không hợp lệ, scale, giữ dữ liệu qua restore, ưu tiên Push, ký HTTP, token cache và thử lại sau token lỗi. HTTP chạy qua loopback, dữ liệu giả lập.
 - Smoke trên Home Assistant Core 2025.12.0 dùng Push và Cloud mô phỏng, kiểm tra khởi tạo pin, hai lần mở, reload, giữ entity và hủy tác vụ.
 - Chưa xác minh OpenAPI của project thật, phần trăm theo model, LAN hoặc độ ổn định 24/7. Push hoạt động trên HAOS thật là kết quả do người dùng ghi nhận trước nâng cấp, không phải phép thử trực tiếp của alpha.5.
+
+## Kiểm kê nguồn alpha.5
+
+Manifest ZIP xác nhận phiên bản `0.1.0-alpha.5`. So với `main` ở `f92e1b0`, ZIP bổ sung
+`cloud.py`, `tests/test_cloud.py` và sửa cấu hình, lưu trạng thái, cảm biến, bản dịch,
+kiểm thử HA cùng tài liệu phục vụ đồng bộ pin. Giữ `.gitignore` từ repository.
+
+| Tệp | Trách nhiệm |
+| --- | --- |
+| `__init__.py`, `const.py`, `manifest.json` | Vòng đời entry, domain, region, topic và metadata tích hợp |
+| `config_flow.py`, `strings.json`, `translations/{en,vi}.json` | Thiết lập, Options, mapping thiết bị và people |
+| `transport.py`, `protocol.py` | WebSocket/Pulsar, xác thực AES-GCM, ACK và reconnect |
+| `cloud.py` | Chỉ đọc trạng thái pin, lấy token và xử lý lỗi |
+| `model.py`, `coordinator.py` | Chuẩn hóa DP, lọc replay, dispatch và HA Store v1 |
+| `entity.py`, `event.py`, `sensor.py`, `binary_sensor.py` | Định danh và các entity Unlock, Doorbell, Alarm, pin, kết nối và chẩn đoán |
+| `diagnostics.py` | Xuất bộ đếm và nhóm lỗi, giới hạn metadata |
+| `tests/{test_monitor,test_cloud,ha_smoke,benchmark}.py`, `tests/fixtures/*.json` | Fixture, kiểm thử protocol/model/Cloud/HA và benchmark |
+| `.github/workflows/ci.yml`, `scripts/package.py`, `pyproject.toml`, `hacs.json` | CI, gói cài, lint và HACS |
+| `README.md`, `CHANGELOG.md`, `KIEM_THU.md`, `LICENSE` | Tài liệu và giấy phép |
+
+Alpha.6 thêm `history.py`, `services.yaml` và `tests/test_history.py`. Store tiếp tục dùng
+version 1, với trường `history` tùy chọn. Nguồn alpha.5 không có trường này nên lịch sử
+ban đầu rỗng.
+
+### Kiểm thử alpha.6
+
+- Chạy 21 kiểm thử và smoke test với HA Core 2026.12.1 / Python 3.14.10 và HA Core 2025.12.0 / Python 3.13.11.
+- Broker WebSocket và Cloud API trong bộ kiểm thử chạy cục bộ. Smoke test dùng HA Core thật với transport và Cloud giả lập. Đã kiểm tra reload, giữ entity ID, phục hồi lịch sử từ Store, giữ UTC và hiển thị UTC+7.
+- Cần chạy thử trên HAOS và khóa thật để xác nhận Cloud Push, ACK và ánh xạ trong cấu hình thực tế.

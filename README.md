@@ -1,4 +1,4 @@
-# VietPhuong Tuya Lock Monitor 0.1.0-alpha.5
+# VietPhuong Tuya Lock Monitor 0.1.0-alpha.6
 
 Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Message Service. Bản alpha ưu tiên xác minh Push bằng công tắc. Tích hợp chỉ nhận dữ liệu qua WebSocket và gửi ACK cho broker. Không cần Local Key hay mở cổng inbound trên MikroTik. Cloud API chỉ đọc pin và có thể tắt độc lập.
 
@@ -9,7 +9,7 @@ Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Messa
 3. Chọn vùng trùng Data Center của Cloud Project (Singapore dùng `mqe-sg.iotbing.com`) và kênh `event-test`. Nhập Access ID và Access Secret của dự án ngay trong Home Assistant. Điền Device ID công tắc thử. Có thể để trống Device ID khóa trong lần thử đầu.
 4. Mở thiết bị của tích hợp và kiểm tra **Pulsar connected**. Khi thêm tích hợp, HA thử bắt tay broker với subscription mặc định trước khi lưu cấu hình. Chỉ số **Verified frames** xác nhận bước giải mã và xác thực tag AES-GCM của từng bản tin sau đó.
 
-Bản này kiểm thử trên HA Core 2025.12.0. Để cài qua HACS, thêm [repo GitHub](https://github.com/phuongtrangpt/ha-tuya-lock-monitor) trong **HACS → Custom repositories → Integration**. Bật hiển thị bản beta để chọn pre-release alpha, cài và khởi động lại Home Assistant. Với bản đã cài thủ công, giữ nguyên cấu hình tích hợp khi chuyển sang quản lý qua HACS. Các bản đã phát hành và ZIP nằm trong [GitHub Releases](https://github.com/phuongtrangpt/ha-tuya-lock-monitor/releases).
+Để cài qua HACS, thêm [repo GitHub](https://github.com/phuongtrangpt/ha-tuya-lock-monitor) trong **HACS → Custom repositories → Integration**. Bật hiển thị bản beta để chọn pre-release alpha, cài và khởi động lại Home Assistant. Với bản đã cài thủ công, giữ nguyên cấu hình tích hợp khi chuyển sang quản lý qua HACS. Các bản đã phát hành và ZIP nằm trong [GitHub Releases](https://github.com/phuongtrangpt/ha-tuya-lock-monitor/releases).
 
 ## Đồng bộ pin
 
@@ -35,7 +35,7 @@ Nếu **Pulsar connected** tắt, kiểm tra DNS và outbound TLS tới cổng `
 
 ## Thêm khóa sau khi công tắc đạt
 
-1. Kiểm tra app Tuya có nhận lịch sử mở và pin của khóa. Nếu reset cuối tuần, kiểm tra lại Device ID rồi gắn khóa vào test devices. Reset có thể xóa cấu hình vân tay hoặc PIN tùy mẫu khóa.
+1. Kiểm tra app Tuya có nhận lịch sử mở và pin của khóa. Nếu dùng kênh Test, kiểm tra khóa đã nằm trong danh sách test devices.
 2. Vào **Cấu hình** của tích hợp để sửa danh sách JSON. Mỗi khóa có một ID nội bộ ngoài cùng. Có thể tự đặt cho mục mới, ví dụ `cua_chinh`. Với khóa đã thêm, giữ nguyên ID nội bộ và đánh dấu **Xác nhận thay Device ID** khi thay `device_id`. Các entity ID giữ nguyên và giá trị cảm biến của thiết bị cũ sẽ được xóa trong runtime.
 
 ```json
@@ -126,8 +126,44 @@ Các ví dụ sau chỉ dùng sau khi DP tương ứng đã được kiểm tra 
 
 Mẫu Telegram pin báo khi giá trị vượt xuống dưới 20% và giới hạn gửi lại trong vòng 24 giờ trong phiên HA hiện tại. Mẫu dùng bot mặc định. Nếu HA có nhiều bot, dùng cấu hình Telegram của anh để chọn bot và chat nhận.
 
-## Cập nhật và rollback
+## Ánh xạ người mở khóa
 
-Sao lưu HA trước khi đổi bản. Giữ config entry và thư mục `.storage`. Ghi đè thư mục integration bằng bản cùng domain rồi restart HA. Nếu gặp lỗi, tắt entry trong giao diện, phục hồi thư mục integration cũ và restart. Nếu cần quay về trước khi cài alpha, xóa entry từ giao diện rồi xóa thư mục integration và restart. Tích hợp Tuya chính thức hoạt động độc lập.
+Mở **Cài đặt → Thiết bị & dịch vụ → VietPhuong Tuya Lock Monitor → Cấu hình**. Trong JSON, tìm khóa đang dùng và thêm mục `"password:12": "Tên người dùng"` vào đối tượng `people` của khóa đó. Giữ nguyên các ánh xạ khác, khóa ngoài cùng, `device_id` và tên thiết bị. Lưu Options để tích hợp tự tải lại. Số 12 là ID credential, không nhập mã PIN vào đây.
+
+Nếu bản tin có `person_name` dạng tên hợp lệ, tích hợp dùng tên đó trước. Nếu thiếu tên, tích hợp tìm đúng cặp phương thức và credential ID của đúng khóa. Khi chưa có ánh xạ, `person_name` là null. Các lần mở đã lưu giữ tên tại thời điểm ghi.
+
+| `event_type` và `method` | `method_label` |
+| --- | --- |
+| `app` | Ứng dụng |
+| `card` | Thẻ từ |
+| `face` | Nhận diện khuôn mặt |
+| `fingerprint` | Vân tay |
+| `hand` | Bàn tay |
+| `inside` | Mở từ bên trong |
+| `key` | Chìa cơ |
+| `password` | Mã PIN |
+| `temporary` | Mật khẩu tạm thời |
+
+## Xem sự kiện và lịch sử
+
+Trong **Công cụ dành cho nhà phát triển → Trạng thái**, chọn entity Unlock hiện có, ví dụ `event.khoa_tuya_unlock`. Sau khi mở khóa, đối chiếu `method`, `credential_id`, `person_name` và `event_id`. `timestamp` giữ giờ xảy ra sự kiện ở UTC, còn `timestamp_local` hiển thị giờ theo cấu hình HA, ví dụ `+07:00` cho `Asia/Bangkok`.
+
+Trong **Công cụ dành cho nhà phát triển → Hành động**, tài khoản quản trị có thể chạy:
+
+```yaml
+action: vietphuong_tuya_lock_monitor.get_unlock_history
+data:
+  limit: 20
+```
+
+Kết quả trả về theo từng khóa, mới nhận nhất trước. Tích hợp giữ tối đa 100 lần mở hợp lệ mỗi khóa từ khi cài alpha.6. Lịch sử lưu cục bộ vào kho riêng của integration, ghi theo lô khoảng 10 giây và lưu khi tải lại entry. Mất nguồn đột ngột có thể mất dữ liệu chưa ghi. Việc đọc hoặc phục hồi lịch sử không phát sự kiện Unlock. Khi thay Device ID của một slot, lịch sử thiết bị cũ không được gán cho thiết bị mới.
+
+Event ID nguồn hợp lệ, nếu có, được băm thành ID của integration. Với dữ liệu đã thấy ở Tuya, khóa chống trùng vẫn lấy từ `dataId` hoặc ID broker, thiết bị, vị trí DP và mã DP. Hai sự kiện có ID khác nhau vẫn được lưu khi trùng thời điểm. Các ID trong lịch sử tiếp tục chống trùng sau khi ra khỏi bộ nhớ đệm 2.048 ID gần nhất. Lịch sử chỉ giữ dữ liệu đã chuẩn hóa, không giữ payload thô hay thông tin xác thực.
+
+## Nâng cấp từ alpha.5 và rollback
+
+1. Sao lưu Home Assistant và giữ lại ZIP alpha.5 đã dùng. Dùng ZIP alpha.6 thay thư mục `/config/custom_components/vietphuong_tuya_lock_monitor`, rồi khởi động lại HA. Giữ config entry và toàn bộ `.storage`. Nếu cài bằng HACS, chọn bản pre-release tương ứng rồi khởi động lại.
+2. Kiểm tra **Pulsar connected**, **Verified frames**, pin và entity Unlock cũ. Thêm ánh xạ trong Options nếu còn thiếu, mở khóa bằng credential đã biết và kiểm tra cả event lẫn kết quả đọc lịch sử. Khởi động lại để kiểm tra lịch sử được giữ và không phát Unlock cũ.
+3. Khi rollback, thay thư mục integration bằng bản alpha.5 và khởi động lại. Config entry và định dạng dữ liệu cũ tương thích. Sao lưu trước khi rollback nếu cần giữ lịch sử alpha.6 vì alpha.5 có thể ghi lại kho dữ liệu theo định dạng cũ.
 
 Các nguồn giao thức được ghi trong `KIEM_THU.md`. Toàn bộ dependency runtime lấy từ HA Core. ZIP kèm mã nguồn và bài kiểm thử.

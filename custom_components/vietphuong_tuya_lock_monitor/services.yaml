@@ -1,0 +1,13 @@
+get_unlock_history:
+  name: Get unlock history
+  description: Return the most recent unlock reports per lock. Requires an administrator.
+  fields:
+    limit:
+      name: Events per lock
+      description: Maximum number of recent events to return for each lock.
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box

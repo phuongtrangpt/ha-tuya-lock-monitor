@@ -6,6 +6,13 @@ from contextlib import suppress
 from .const import DOMAIN, PLATFORMS
 
 
+async def async_setup(hass, config):
+    from .history import register_history
+
+    register_history(hass)
+    return True
+
+
 async def async_setup_entry(hass, entry):
     from .coordinator import Monitor
 

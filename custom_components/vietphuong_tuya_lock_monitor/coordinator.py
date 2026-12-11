@@ -3,6 +3,7 @@
 from asyncio import get_running_loop, sleep
 from random import uniform
 from time import monotonic, time
+from zoneinfo import ZoneInfo
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -10,6 +11,7 @@ from homeassistant.helpers.storage import Store
 
 from .cloud import CloudError, CloudStatus
 from .const import DOMAIN
+from .history import display_unlock
 from .model import Reports
 from .transport import Transport
 
@@ -29,7 +31,7 @@ class Monitor:
         self.cloud_errors = {}
         self.cloud = CloudStatus(session, self.settings) if self.cloud_polling else None
         self.dirty = False
-        self.last_save_scheduled = -10.0
+        self.save_pending = False
         self.project_timer = None
         self.was_connected = False
 
@@ -101,18 +103,23 @@ class Monitor:
             return
         self.persist(slot)
         for kind, attributes in events:
+            if kind == "unlock":
+                attributes = display_unlock(attributes, ZoneInfo(self.hass.config.time_zone))
             async_dispatcher_send(self.hass, self.signal(slot, kind), attributes)
 
     def persist(self, slot):
         self.dirty = True
-        now = monotonic()
-        if now - self.last_save_scheduled >= 10:
-            self.last_save_scheduled = now
-            self.store.async_delay_save(self.snapshot, 10)
+        if not self.save_pending:
+            self.save_pending = True
+            self.store.async_delay_save(self.delayed_snapshot, 10)
         async_dispatcher_send(self.hass, self.signal(slot))
 
     def snapshot(self):
         return self.reports.snapshot()
+
+    def delayed_snapshot(self):
+        self.save_pending = False
+        return self.snapshot()
 
     async def flush(self):
         if self.project_timer is not None:

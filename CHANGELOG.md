@@ -1,5 +1,13 @@
 # Thay đổi
 
+## 0.1.0-alpha.6
+
+- Kế thừa nguồn alpha.5 đang chạy. Giữ domain, config entry, entity ID, battery polling và Tuya Pulsar/AES-GCM/ACK.
+- Dùng tên hợp lệ từ payload hoặc ánh xạ theo khóa, phương thức và credential ID trong Options. Cần khai báo ánh xạ trên HA cho tên chỉ có trong app Tuya.
+- Giữ chín phương thức mở khóa, thêm nhãn tiếng Việt và giờ theo múi giờ HA bên cạnh giờ UTC.
+- Lưu 100 lần mở mỗi khóa qua khởi động lại, đọc bằng hành động dành cho quản trị viên. Chống lặp theo ID và giữ bộ lọc sự kiện cũ từ alpha.5.
+- Lịch sử bắt đầu từ lúc nâng cấp. Mất điện đột ngột có thể mất các bản ghi chưa ghi xuống đĩa. Cần xác nhận với khóa và broker Tuya thật sau khi cài.
+
 ## 0.1.0-alpha.5
 
 - Đọc pin qua Tuya Cloud API khi khởi động và định kỳ, mặc định 30 phút. Có công tắc tùy chọn và cấu hình chu kỳ.
