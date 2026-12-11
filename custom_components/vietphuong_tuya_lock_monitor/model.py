@@ -5,6 +5,8 @@ from collections import OrderedDict
 from datetime import UTC, datetime
 from hashlib import blake2s
 
+from .protocol import MESSAGE_ID
+
 METHODS = {
     "unlock_fingerprint": "fingerprint",
     "unlock_password": "password",
@@ -15,6 +17,17 @@ METHODS = {
     "unlock_app": "app",
     "open_inside": "inside",
     "unlock_hand": "hand",
+}
+METHOD_LABELS = {
+    "app": "Ứng dụng",
+    "card": "Thẻ từ",
+    "face": "Nhận diện khuôn mặt",
+    "fingerprint": "Vân tay",
+    "hand": "Bàn tay",
+    "inside": "Mở từ bên trong",
+    "key": "Chìa cơ",
+    "password": "Mã PIN",
+    "temporary": "Mật khẩu tạm thời",
 }
 DP_CODES = dict(
     zip(
@@ -45,6 +58,20 @@ ALARM_TYPES = frozenset(
 )
 FUTURE_MS = 5_000
 MAX_SEEN = 2048
+MAX_HISTORY = 100
+
+
+def metadata_id(item):
+    value = item.get("event_id")
+    return value if isinstance(value, str) and MESSAGE_ID.fullmatch(value) else None
+
+
+def person_name(value):
+    if isinstance(value, str):
+        value = value.strip()
+        if 1 <= len(value) <= 80 and value.isprintable() and any(c.isalpha() for c in value):
+            return value
+    return None
 
 
 def valid_ms(value, received):
@@ -112,6 +139,16 @@ class Reports:
             for slot, row in settings["devices"].items()
         }
         self.seen = OrderedDict.fromkeys(saved.get("seen", [])[-MAX_SEEN:])
+        self.history = {
+            slot: OrderedDict(
+                (row["event_id"], row)
+                for row in saved.get("history", {}).get(slot, [])[-MAX_HISTORY:]
+            )
+            if saved.get("states", {}).get(slot, {}).get("device_id") == state["device_id"]
+            else OrderedDict()
+            for slot, state in self.states.items()
+        }
+        self.history_ids = {event_id for rows in self.history.values() for event_id in rows}
         self.stats = dict(duplicates=0, stale=0, filtered=0, accepted=0, test_reports=0)
         self.test = {}
         self.event_age_ms = settings["event_age_seconds"] * 1000
@@ -126,19 +163,60 @@ class Reports:
         return {
             "states": {slot: state.copy() for slot, state in self.states.items()},
             "seen": list(self.seen),
+            "history": {slot: list(rows.values()) for slot, rows in self.history.items()},
         }
 
-    def remember(self, device, identity, index, code):
-        key = blake2s(
-            json.dumps([device, identity, index, code]).encode(), digest_size=16
-        ).hexdigest()
-        if key in self.seen:
+    def remember(self, device, identity, index, code, event_id=None):
+        parts = ["event_id", event_id] if event_id else [device, identity, index, code]
+        key = blake2s(json.dumps(parts).encode(), digest_size=16).hexdigest()
+        if key in self.seen or key in self.history_ids:
             self.stats["duplicates"] += 1
             return None
         self.seen[key] = None
         if len(self.seen) > MAX_SEEN:
             self.seen.popitem(last=False)
         return key
+
+    def record_unlock(self, slot, attributes):
+        rows = self.history[slot]
+        event_id = attributes["event_id"]
+        rows[event_id] = attributes.copy()
+        self.history_ids.add(event_id)
+        if len(rows) > MAX_HISTORY:
+            oldest, _ = rows.popitem(last=False)
+            self.history_ids.remove(oldest)
+
+    def battery_mode(self, slot):
+        return self.settings["devices"][slot].get(
+            "battery_mode", self.settings.get("battery_mode", "raw")
+        )
+
+    def battery_value(self, slot, value):
+        raw = 1000 if value == "1000" else integer(value)
+        maximum = 1000 if self.battery_mode(slot) == "scale_1" else 100
+        return raw if raw is not None and 0 <= raw <= maximum else None
+
+    def cloud_battery(self, slot, status, received):
+        """Merge an untimestamped snapshot without touching the event stream."""
+        state = self.states[slot]
+        state["cloud_status_ms"] = received
+        values = [
+            item.get("value")
+            for item in status
+            if isinstance(item, dict) and item.get("code") == "residual_electricity"
+        ]
+        raw = self.battery_value(slot, values[0]) if len(values) == 1 else None
+        if raw is None:
+            state["cloud_battery_result"] = "missing_or_invalid"
+            return
+        state["cloud_battery_result"] = "valid"
+        if state.get("battery_ms") and state.get("battery_source") != "cloud_api":
+            # The status endpoint gives no measurement timestamp. Never use its
+            # retrieval time as evidence that it supersedes a timed push.
+            if state["battery"] != raw:
+                state["cloud_battery_result"] = "older_or_unordered"
+            return
+        state.update(battery=raw, battery_ms=received, battery_source="cloud_api")
 
     def feed(self, ack_id, protocol, data, publish_time, received):
         """Return changed slot and transient events, without retaining payloads."""
@@ -188,30 +266,46 @@ class Reports:
             occurred = item.get("t")
             if code is None or not valid_ms(occurred, received):
                 continue
-            report = self.interpret(code, value)
+            report = self.interpret(code, value, slot)
             if report is None:
                 continue
-            event_id = self.remember(device, identity, index, code)
+            kind, detail = report
+            explicit_id = None
+            if kind == "unlock":
+                explicit_id = metadata_id(item)
+                if explicit_id is None and len(items) == 1:
+                    explicit_id = metadata_id(data)
+            event_id = self.remember(device, identity, index, code, explicit_id)
             if event_id is None:
                 continue
             accepted = True
-            kind, detail = report
-            if kind == "battery":
-                if occurred >= state.get("battery_ms", 0):
-                    state.update(battery=detail, battery_ms=occurred)
             fresh = (
                 self.started_ms <= occurred <= received and received - occurred <= self.event_age_ms
             )
+            if kind == "battery":
+                if (
+                    fresh
+                    if state.get("battery_source") == "cloud_api"
+                    else occurred >= state.get("battery_ms", 0)
+                ):
+                    state.update(battery=detail, battery_ms=occurred, battery_source="push")
             attributes = {
                 "event_id": event_id,
+                "source": "push",
                 "code": code,
                 "timestamp": datetime.fromtimestamp(occurred / 1000, UTC).isoformat(),
             }
             if kind == "unlock":
                 method, credential = detail
                 name_key = f"{method}:{credential}"
-                person = self.settings["devices"][slot]["people"].get(name_key)
+                person = person_name(item.get("person_name"))
+                if person is None and len(items) == 1:
+                    person = person_name(data.get("person_name"))
+                if person is None and credential is not None:
+                    person = self.settings["devices"][slot]["people"].get(name_key)
                 attributes.update(method=method, credential_id=credential, person_name=person)
+                if fresh:
+                    self.record_unlock(slot, attributes)
                 if occurred >= state.get("unlock_ms", 0):
                     state.update(
                         unlock_ms=occurred, method=method, credential=credential, person=person
@@ -231,10 +325,10 @@ class Reports:
         self.states[slot]["last_received"] = received
         return slot
 
-    def interpret(self, code, value):
+    def interpret(self, code, value, slot):
         if code == "residual_electricity":
-            raw = integer(value)
-            if raw is not None and 0 <= raw <= 100:
+            raw = self.battery_value(slot, value)
+            if raw is not None:
                 return "battery", raw
         elif code == "alarm_lock" and isinstance(value, str) and value in ALARM_TYPES:
             return "alarm", value

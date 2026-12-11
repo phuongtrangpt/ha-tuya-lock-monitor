@@ -37,7 +37,9 @@
           "test_device_id": "Device ID công tắc thử",
           "battery_mode": "Cách biểu diễn pin",
           "event_age_seconds": "Tuổi sự kiện tối đa (giây)",
-          "confirm_migration": "Xác nhận thay Device ID"
+          "confirm_migration": "Xác nhận thay Device ID",
+          "cloud_battery_enabled": "Đồng bộ pin qua Cloud API",
+          "cloud_battery_minutes": "Chu kỳ đồng bộ pin (phút)"
         }
       }
     },

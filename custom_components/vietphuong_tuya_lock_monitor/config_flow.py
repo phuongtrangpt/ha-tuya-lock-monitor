@@ -32,7 +32,9 @@ def validate_devices(text):
             slot == "project"
             or not valid_id(slot)
             or not isinstance(row, dict)
-            or set(row) != {"device_id", "name", "people"}
+            or not {"device_id", "name", "people"} <= set(row)
+            or set(row) - {"device_id", "name", "people", "battery_mode"}
+            or row.get("battery_mode", "raw") not in ("raw", "percent", "scale_1")
         ):
             raise ValueError
         device = row["device_id"]
@@ -160,6 +162,8 @@ class LockOptions(config_entries.OptionsFlow):
                         title="",
                         data={
                             "devices": devices,
+                            "cloud_battery_enabled": user_input.get("cloud_battery_enabled", True),
+                            "cloud_battery_minutes": user_input.get("cloud_battery_minutes", 30),
                             "test_device_id": test,
                             "battery_mode": user_input["battery_mode"],
                             "event_age_seconds": user_input["event_age_seconds"],
@@ -187,6 +191,12 @@ class LockOptions(config_entries.OptionsFlow):
                     vol.Required(
                         "event_age_seconds", default=defaults["event_age_seconds"]
                     ): vol.All(vol.Coerce(int), vol.Range(min=5, max=300)),
+                    vol.Required(
+                        "cloud_battery_enabled", default=defaults.get("cloud_battery_enabled", True)
+                    ): bool,
+                    vol.Required(
+                        "cloud_battery_minutes", default=defaults.get("cloud_battery_minutes", 30)
+                    ): vol.All(vol.Coerce(int), vol.Range(min=5, max=1440)),
                     vol.Required("confirm_migration", default=False): bool,
                 }
             ),

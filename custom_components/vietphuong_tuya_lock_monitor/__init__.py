@@ -6,6 +6,13 @@ from contextlib import suppress
 from .const import DOMAIN, PLATFORMS
 
 
+async def async_setup(hass, config):
+    from .history import register_history
+
+    register_history(hass)
+    return True
+
+
 async def async_setup_entry(hass, entry):
     from .coordinator import Monitor
 
@@ -26,9 +33,12 @@ async def async_unload_entry(hass, entry):
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     monitor = entry.runtime_data
-    monitor.task.cancel()
-    with suppress(asyncio.CancelledError):
-        await monitor.task
+    tasks = [task for task in (monitor.task, monitor.cloud_task) if task is not None]
+    for task in tasks:
+        task.cancel()
+    for task in tasks:
+        with suppress(asyncio.CancelledError):
+            await task
     await monitor.flush()
     return True
 

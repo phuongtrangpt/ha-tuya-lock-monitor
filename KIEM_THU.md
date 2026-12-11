@@ -42,3 +42,61 @@ Nguồn đối chiếu
 Benchmark chỉ đo decode và model, không bao gồm TCP, HA entity/recorder, độ trễ thiết bị hay mức RAM tổng tiến trình. Cách đo lại là `PYTHONPATH=. python tests/benchmark.py`. Chỉ số 234 ms trung bình của sáu mẫu trong tài liệu dự án là thời gian DP đến lúc Tuya publish, tách biệt với hai bài đo trên.
 
 Các điểm cần xác nhận trên mini PC gồm handshake thật và subscription `-sub`, ACK/backlog và reconnect khi mất WAN, CPU/RAM khi idle và nhận Push, quota, timestamp, DP và độ trễ thao tác đến automation. Hai DP nhật ký raw 57 và 70 bị bỏ qua. Mapping sự kiện khóa vật lý để lại cho tới khi có dữ liệu thực tế.
+
+## Bản thử nghiệm 0.1.0-alpha.5
+
+Đối chiếu [crestall/ha-tuya-lock-monitor](https://github.com/crestall/ha-tuya-lock-monitor/tree/bd32232292ee258f466f0b1b16b2915f9f26469c) ở commit `bd322322`, giấy phép MIT. Bản này tham khảo cách lấy pin và triển khai độc lập dựa trên [ký request Tuya](https://developer.tuya.com/en/docs/iot/new-singnature?id=Kbw0q34cs2e5g) và [cấp token](https://developer.tuya.com/en/docs/cloud/6c1636a9bd?id=Ka7kjumkoa53v). Không chép mã của crestall.
+
+| Hạng mục | Crestall | VietPhuong alpha.5 |
+|---|---|---|
+| Mở cửa, lặp cùng thông tin xác thực | Dựa trên snapshot và đổi giá trị. Hai lần liên tiếp cùng giá trị có thể không phân biệt được. Một số cảm biến được reset về 0 sau 1 giây. | Giữ Pulsar, Event Entity, ID bản tin/DP chống trùng, kiểm timestamp. Hai bản tin khác ID vẫn được phát. |
+| Pin | Bản đồ LAN có DP 12. Pin đọc từ status code residual_electricity. Cloud polling 60 giây. | Cùng status code, snapshot mặc định 30 phút, đọc ngay khi setup, cache lần cuối, Push cập nhật tức thời. Scale tùy theo từng khóa. |
+| Cloud API và metadata | Lấy token, status và device info. Hybrid có refresh metadata và Local Key. Một số nhánh mở nhiều HTTP session và ghi raw token/metadata ở debug. | Một HTTP session của HA, token có hạn và thử lại khi hết hạn. Chỉ GET token/status, giới hạn thời gian/kích thước phản hồi, lưu mã lỗi an toàn. Device info và lịch sử chưa thêm. |
+| Local, Hybrid | TinyTuya, quét UDP trong LAN, chọn IP/key/protocol 3.3/3.4/3.5. Coordinator thực tế gọi status trực tiếp trong vòng lặp nhanh, có executor, timeout 0,3 s và retry thấp. Cloud fallback lọc các DP event chỉ tin cậy từ LAN. | Hybrid Push + Cloud đọc pin. LAN chưa bật. Các tác vụ độc lập và Cloud snapshot không phát Event Entity. |
+| Người dùng, nhiều khóa | Cấu hình theo thiết bị, ánh xạ số thành tên theo loại credential. | Giữ nhiều khóa theo entry và ánh xạ method:credential. Số chỉ có ý nghĩa ID khi DP/model xác nhận. |
+| Chuông, alarm, cưỡng ép | Có binary sensor cho chuông, alarm và hijack. Bản đồ DP phụ thuộc mẫu khóa thử. | Giữ Doorbell/Alarm Event Entity và các tên alarm đã hỗ trợ. Chưa thêm định nghĩa cưỡng ép riêng khi chưa có mẫu Push thật. |
+| Trạng thái và liên lạc | Giữ dữ liệu khi thiết bị không tới được. Cache metadata có thể cũ. normal_open_switch biểu thị chế độ đi qua. | Tách Pulsar, REST và online do khóa báo. Hiển thị mốc nhận và mốc đọc pin. Không suy ra trạng thái chốt từ chế độ đi qua. |
+| Phát hành | HACS. | Giữ cấu trúc HACS, domain, unique ID và kho trạng thái. ZIP cài thử riêng. |
+
+### LAN và hướng Hybrid
+
+Mã tham khảo mô tả cổng TCP 6668. Vòng lặp thực gọi TinyTuya status() để vừa kết nối vừa đọc, thay cho kết nối TCP thăm dò rồi mở phiên khác. Khi online nó ngủ 0,2 s sau mỗi lần thành công, khi offline ngủ 0,8 s sau mỗi lần thất bại. Với Local Only, lần refresh đầu có thể thất bại nếu cờ reachable chưa được vòng lặp xác nhận và chưa có dữ liệu. Nhận định khóa chỉ chấp nhận một phiên mỗi lần thức dậy là quan sát theo thiết bị tham khảo, chưa xác minh cho khóa của anh. Quét LAN cũng có thể bỏ qua khóa đang ngủ.
+
+Nếu thử LAN sau này, nên thử một lượt status() khi thiết bị vừa hoạt động, từ cùng mạng hoặc VLAN có tuyến phù hợp. Kiểm tra IP, Local Key và phiên bản đã biết, đo số lần kết nối và ảnh hưởng pin trên thiết bị thật. Chỉ cân nhắc tích hợp LAN theo từng khóa khi có kết quả. Không thêm TinyTuya, quét mạng, lưu Local Key hay chạy tác vụ LAN trong alpha.5.
+
+Push là nguồn sự kiện duy nhất. REST lấy snapshot pin riêng, chỉ cập nhật entity pin và chẩn đoán. API status không có timestamp cho phép xếp thứ tự với Push. Do đó giữ số pin từ Push nếu hai nguồn bất đồng, và hiển thị sự bất đồng. Giữ nguyên entity cũ để không phá automation và chỉ thêm một entity chẩn đoán khả năng gọi REST khi nguồn đó được bật. Các entity cũ có thể còn trạng thái Unknown trên model không hỗ trợ. Metadata, lịch sử và LAN sẽ cần xác minh riêng trước khi tham gia Hybrid.
+
+### Xác minh alpha.5
+
+- Kiểm thử offline bằng Python gồm luồng Push cũ, pin hợp lệ/không hợp lệ, scale, giữ dữ liệu qua restore, ưu tiên Push, ký HTTP, token cache và thử lại sau token lỗi. HTTP chạy qua loopback, dữ liệu giả lập.
+- Smoke trên Home Assistant Core 2025.12.0 dùng Push và Cloud mô phỏng, kiểm tra khởi tạo pin, hai lần mở, reload, giữ entity và hủy tác vụ.
+- Chưa xác minh OpenAPI của project thật, phần trăm theo model, LAN hoặc độ ổn định 24/7. Push hoạt động trên HAOS thật là kết quả do người dùng ghi nhận trước nâng cấp, không phải phép thử trực tiếp của alpha.5.
+
+## Kiểm kê nguồn alpha.5
+
+Manifest ZIP xác nhận phiên bản `0.1.0-alpha.5`. So với `main` ở `f92e1b0`, ZIP bổ sung
+`cloud.py`, `tests/test_cloud.py` và sửa cấu hình, lưu trạng thái, cảm biến, bản dịch,
+kiểm thử HA cùng tài liệu phục vụ đồng bộ pin. Giữ `.gitignore` từ repository.
+
+| Tệp | Trách nhiệm |
+| --- | --- |
+| `__init__.py`, `const.py`, `manifest.json` | Vòng đời entry, domain, region, topic và metadata tích hợp |
+| `config_flow.py`, `strings.json`, `translations/{en,vi}.json` | Thiết lập, Options, mapping thiết bị và people |
+| `transport.py`, `protocol.py` | WebSocket/Pulsar, xác thực AES-GCM, ACK và reconnect |
+| `cloud.py` | Chỉ đọc trạng thái pin, lấy token và xử lý lỗi |
+| `model.py`, `coordinator.py` | Chuẩn hóa DP, lọc replay, dispatch và HA Store v1 |
+| `entity.py`, `event.py`, `sensor.py`, `binary_sensor.py` | Định danh và các entity Unlock, Doorbell, Alarm, pin, kết nối và chẩn đoán |
+| `diagnostics.py` | Xuất bộ đếm và nhóm lỗi, giới hạn metadata |
+| `tests/{test_monitor,test_cloud,ha_smoke,benchmark}.py`, `tests/fixtures/*.json` | Fixture, kiểm thử protocol/model/Cloud/HA và benchmark |
+| `.github/workflows/ci.yml`, `scripts/package.py`, `pyproject.toml`, `hacs.json` | CI, gói cài, lint và HACS |
+| `README.md`, `CHANGELOG.md`, `KIEM_THU.md`, `LICENSE` | Tài liệu và giấy phép |
+
+Alpha.6 thêm `history.py`, `services.yaml` và `tests/test_history.py`. Store tiếp tục dùng
+version 1, với trường `history` tùy chọn. Nguồn alpha.5 không có trường này nên lịch sử
+ban đầu rỗng.
+
+### Kiểm thử alpha.6
+
+- Chạy 21 kiểm thử và smoke test với HA Core 2026.12.1 / Python 3.14.10 và HA Core 2025.12.0 / Python 3.13.11.
+- Broker WebSocket và Cloud API trong bộ kiểm thử chạy cục bộ. Smoke test dùng HA Core thật với transport và Cloud giả lập. Đã kiểm tra reload, giữ entity ID, phục hồi lịch sử từ Store, giữ UTC và hiển thị UTC+7.
+- Cần chạy thử trên HAOS và khóa thật để xác nhận Cloud Push, ACK và ánh xạ trong cấu hình thực tế.

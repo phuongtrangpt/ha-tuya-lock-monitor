@@ -33,6 +33,7 @@ async def smoke(directory):
     loader.async_setup(hass)
     hass.config_entries = config_entries.ConfigEntries(hass, {})
     hass.config.skip_pip = True
+    hass.config.time_zone = "Asia/Bangkok"
     await loader.async_get_custom_components(hass)
     await async_load_base_functionality(hass)
     await hass.async_start()
@@ -49,6 +50,10 @@ async def smoke(directory):
             ),
             patch(f"{TRANSPORT}.probe", autospec=True) as probe,
             patch(f"{TRANSPORT}.run", idle),
+            patch(
+                f"custom_components.{DOMAIN}.cloud.CloudStatus.status",
+                return_value=[{"code": "residual_electricity", "value": 75}],
+            ),
         ):
             flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
             assert flow["type"] == "form", flow
@@ -73,6 +78,9 @@ async def smoke(directory):
             entity_id = "event.front_unlock"
             battery_id = "sensor.front_battery_report"
             assert hass.states.get(entity_id).state == "unknown"
+            assert hass.states.get(battery_id).state == "75"
+            assert hass.states.get(battery_id).attributes["source"] == "cloud_api"
+            cloud_task = monitor.cloud_task
             now = int(time() * 1000)
             previous = None
             for identifier in ("event1", "event2"):
@@ -91,6 +99,9 @@ async def smoke(directory):
                 )
                 current = hass.states.get(entity_id)
                 assert current.attributes["credential_id"] == 7
+                assert current.attributes["event_type"] == current.attributes["method"]
+                assert current.attributes["timestamp_local"].endswith("+07:00")
+                assert current.attributes["timestamp"].endswith("+00:00")
                 assert current.attributes["event_id"] != previous
                 previous = current.attributes["event_id"]
             assert hass.states.get(battery_id).state == "82"
@@ -111,9 +122,18 @@ async def smoke(directory):
             assert result["type"] == "create_entry", result
             await hass.async_block_till_done()
             assert monitor.task.cancelled()
+            assert cloud_task.cancelled()
             assert hass.states.get(entity_id).state == "unknown"
             assert hass.states.get(battery_id).state == "8.2"
             assert hass.states.get(battery_id).attributes["unit_of_measurement"] == "%"
+            history = await hass.services.async_call(
+                DOMAIN, "get_unlock_history", {"limit": 1}, blocking=True, return_response=True
+            )
+            latest = history["locks"][0]["events"]
+            assert len(latest) == 1
+            assert latest[0]["event_id"] == previous
+            assert latest[0]["method_label"] == "Vân tay"
+            assert latest[0]["timestamp_local"].endswith("+07:00")
             options = await hass.config_entries.options.async_init(entry.entry_id)
             migration = json.loads(devices)
             next(iter(migration.values()))["device_id"] = "new-smoke-lock"
@@ -121,6 +141,7 @@ async def smoke(directory):
                 "devices": json.dumps(migration),
                 "test_device_id": "smoke-switch",
                 "battery_mode": "percent",
+                "cloud_battery_enabled": False,
                 "event_age_seconds": 60,
                 "confirm_migration": False,
             }
@@ -136,6 +157,7 @@ async def smoke(directory):
             await hass.async_block_till_done()
             assert hass.states.get(entity_id).state == "unknown"
             assert hass.states.get(battery_id).state == "unknown"
+            assert not entry.runtime_data.reports.history[next(iter(migration))]
             active = entry.runtime_data
             assert await hass.config_entries.async_unload(entry.entry_id)
             assert active.task.cancelled()
