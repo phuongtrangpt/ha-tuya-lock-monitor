@@ -1,5 +1,10 @@
 # Thay đổi
 
+## 0.1.0-alpha.7
+
+- Thêm biểu tượng và logo VietPhuong cho Home Assistant 2026.3 trở lên. Gói ZIP có cả ảnh thường và ảnh độ phân giải cao.
+- Giữ nguyên mã xử lý sự kiện, cấu hình, ánh xạ người dùng và lịch sử của alpha.6.
+
 ## 0.1.0-alpha.6
 
 - Kế thừa nguồn alpha.5 đang chạy. Giữ domain, config entry, entity ID, battery polling và Tuya Pulsar/AES-GCM/ACK.

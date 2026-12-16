@@ -1,6 +1,14 @@
-# VietPhuong Tuya Lock Monitor 0.1.0-alpha.6
+<img src="custom_components/vietphuong_tuya_lock_monitor/brand/icon.png" width="96" alt="VietPhuong">
+
+# VietPhuong Tuya Lock Monitor 0.1.0-alpha.7
 
 Custom integration Home Assistant nhận sự kiện khóa từ Tuya Cloud Message Service. Bản alpha ưu tiên xác minh Push bằng công tắc. Tích hợp chỉ nhận dữ liệu qua WebSocket và gửi ACK cho broker. Không cần Local Key hay mở cổng inbound trên MikroTik. Cloud API chỉ đọc pin và có thể tắt độc lập.
+
+## Cập nhật từ alpha.6
+
+Chọn `v0.1.0-alpha.7` trong HACS (bật bản beta) hoặc chép đè thư mục tích hợp từ ZIP, bao gồm cả thư mục `brand/`. Khởi động lại Home Assistant và tải lại giao diện. Giữ nguyên tích hợp đã cấu hình và thư mục `.storage`.
+
+Từ Home Assistant 2026.3, logo VietPhuong được tải trực tiếp từ thư mục tích hợp. Các phiên bản cũ hơn có thể vẫn hiện biểu tượng mặc định.
 
 ## Cài trên HAOS
 
@@ -162,7 +170,7 @@ Event ID nguồn hợp lệ, nếu có, được băm thành ID của integratio
 
 ## Nâng cấp từ alpha.5 và rollback
 
-1. Sao lưu Home Assistant và giữ lại ZIP alpha.5 đã dùng. Dùng ZIP alpha.6 thay thư mục `/config/custom_components/vietphuong_tuya_lock_monitor`, rồi khởi động lại HA. Giữ config entry và toàn bộ `.storage`. Nếu cài bằng HACS, chọn bản pre-release tương ứng rồi khởi động lại.
+1. Sao lưu Home Assistant và giữ lại ZIP alpha.5 đã dùng. Dùng ZIP alpha.7 thay thư mục `/config/custom_components/vietphuong_tuya_lock_monitor`, rồi khởi động lại HA. Giữ config entry và toàn bộ `.storage`. Nếu cài bằng HACS, chọn bản pre-release tương ứng rồi khởi động lại.
 2. Kiểm tra **Pulsar connected**, **Verified frames**, pin và entity Unlock cũ. Thêm ánh xạ trong Options nếu còn thiếu, mở khóa bằng credential đã biết và kiểm tra cả event lẫn kết quả đọc lịch sử. Khởi động lại để kiểm tra lịch sử được giữ và không phát Unlock cũ.
 3. Khi rollback, thay thư mục integration bằng bản alpha.5 và khởi động lại. Config entry và định dạng dữ liệu cũ tương thích. Sao lưu trước khi rollback nếu cần giữ lịch sử alpha.6 vì alpha.5 có thể ghi lại kho dữ liệu theo định dạng cũ.
 
